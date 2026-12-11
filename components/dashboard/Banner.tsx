@@ -1,0 +1,302 @@
+'use client'
+
+import { useState, useEffect, useRef, useCallback } from 'react'
+import type { BannerSlide } from './data'
+
+interface BannerProps {
+  slides: BannerSlide[]
+  className?: string
+}
+
+export default function Banner({ slides, className = '' }: BannerProps) {
+  const activeSlides = slides.filter((s) => s.active !== false)
+  const [current, setCurrent] = useState(0)
+  const [hovered, setHovered] = useState(false)
+  const [muted, setMuted] = useState(true)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({})
+
+  // Clamp current index when slides change
+  useEffect(() => {
+    if (current >= activeSlides.length) {
+      setCurrent(Math.max(0, activeSlides.length - 1))
+    }
+  }, [activeSlides.length, current])
+
+  const goTo = useCallback(
+    (idx: number) => {
+      if (activeSlides.length === 0) return
+      setCurrent((idx + activeSlides.length) % activeSlides.length)
+    },
+    [activeSlides.length]
+  )
+
+  const next = useCallback(() => goTo(current + 1), [goTo, current])
+  const prev = useCallback(() => goTo(current - 1), [goTo, current])
+
+  const currentSlide = activeSlides[current]
+
+  // Play only the active video slide and reset inactive ones
+  useEffect(() => {
+    activeSlides.forEach((slide, idx) => {
+      const video = videoRefs.current[slide.id]
+      if (!video) return
+      if (idx === current) {
+        video.currentTime = 0
+        video.play().catch(() => {
+          // Autoplay fallback if browser blocks unmuted playback
+        })
+      } else {
+        video.pause()
+        video.currentTime = 0
+      }
+    })
+  }, [current, activeSlides])
+
+  // Auto-rotate non-video slides (or video slides if durationSec is explicitly set)
+  useEffect(() => {
+    if (hovered || activeSlides.length <= 1 || !currentSlide) return
+    const isVideo = currentSlide.mediaType === 'video' && !!currentSlide.mediaUrl
+    if (isVideo && !currentSlide.durationSec) {
+      // Video slides advance cleanly onEnded
+      return
+    }
+    const ms = Math.max(2, currentSlide.durationSec ?? 5) * 1000
+    timerRef.current = setTimeout(() => {
+      setCurrent((c) => (c + 1) % activeSlides.length)
+    }, ms)
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current)
+    }
+  }, [hovered, activeSlides.length, current, currentSlide])
+
+  const openSlideLink = (slide: BannerSlide) => {
+    const raw = slide.linkUrl?.trim()
+    if (!raw) return
+    const url = /^https?:\/\//i.test(raw) || raw.startsWith('/') ? raw : `https://${raw}`
+    if (slide.openInNewTab === false) {
+      window.location.assign(url)
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer')
+    }
+  }
+
+  if (activeSlides.length === 0) {
+    return (
+      <div
+        className={`ch-banner ${className}`}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: 'var(--bg-surface)',
+          border: '1px dashed var(--ch-border)',
+        }}
+      >
+        <div style={{ textAlign: 'center', color: 'var(--text-sec)' }}>
+          <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 4 }}>No active campaigns</div>
+          <div style={{ fontSize: 12 }}>Display slot · 16:6 (1600 × 600 px) · Operated from Founders Dashboard</div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div
+      className={`ch-banner ${className}`}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      {activeSlides.map((slide, i) => {
+        const isActive = i === current
+        const mediaType = slide.mediaType ?? 'card'
+        const hasImage = mediaType === 'image' && !!slide.mediaUrl
+        const hasVideo = mediaType === 'video' && !!slide.mediaUrl
+        const hasHtml = mediaType === 'html' && !!slide.htmlContent
+        const hasLink = !!slide.linkUrl?.trim()
+        const hasText = !!(slide.headline?.trim() || slide.desc?.trim() || slide.btnText?.trim())
+        const showOverlay =
+          !hasHtml &&
+          (mediaType === 'card' || (slide.showOverlayText !== false && hasText))
+
+        return (
+          <div
+            key={slide.id}
+            className={`ch-banner-slide${isActive ? ' active' : ''}`}
+            style={{
+              backgroundColor: slide.bgColor || '#0D3D4A',
+              pointerEvents: isActive ? 'auto' : 'none',
+              cursor: hasLink ? 'pointer' : 'default',
+            }}
+            onClick={() => {
+              if (hasLink) openSlideLink(slide)
+            }}
+          >
+            {/* Image Creative */}
+            {hasImage && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={slide.mediaUrl}
+                alt={slide.headline || 'Campaign display'}
+                className="ch-banner-bg"
+                style={{ objectFit: slide.objectFit ?? 'cover' }}
+              />
+            )}
+
+            {/* Video Creative */}
+            {hasVideo && (
+              <video
+                ref={(el) => {
+                  videoRefs.current[slide.id] = el
+                }}
+                src={slide.mediaUrl}
+                poster={slide.posterUrl}
+                className="ch-banner-bg"
+                style={{ objectFit: slide.objectFit ?? 'cover' }}
+                muted={muted}
+                playsInline
+                autoPlay={isActive}
+                loop={activeSlides.length === 1}
+                onEnded={() => {
+                  if (activeSlides.length > 1 && !hovered) next()
+                }}
+              />
+            )}
+
+            {/* Custom HTML Creative */}
+            {hasHtml && (
+              <iframe
+                title={slide.headline || `Campaign ${i + 1}`}
+                srcDoc={slide.htmlContent}
+                sandbox="allow-popups allow-popups-to-escape-sandbox"
+                style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
+              />
+            )}
+
+            {/* Gradient Overlay + Copy (shown for card ads, or image/video ads with overlay enabled) */}
+            {showOverlay && (
+              <>
+                <div className="ch-banner-overlay" />
+                <div className="ch-banner-content">
+                  {slide.headline && <p className="ch-banner-headline">{slide.headline}</p>}
+                  {slide.desc && <p className="ch-banner-desc">{slide.desc}</p>}
+                  {slide.btnText && (
+                    <button
+                      type="button"
+                      className="ch-banner-btn"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (hasLink) openSlideLink(slide)
+                      }}
+                    >
+                      {slide.btnText}
+                      {hasLink && (
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <line x1="7" y1="17" x2="17" y2="7" />
+                          <polyline points="7 7 17 7 17 17" />
+                        </svg>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* Subtle Visit Link pill for full-bleed image/video creatives with a link */}
+            {!showOverlay && hasLink && (
+              <button
+                type="button"
+                className="ch-banner-link-pill"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  openSlideLink(slide)
+                }}
+              >
+                {slide.btnText?.trim() || 'Visit link'} ↗
+              </button>
+            )}
+
+            {/* Mute / Unmute toggle for video ads */}
+            {hasVideo && (
+              <button
+                type="button"
+                className="ch-banner-mute-btn"
+                aria-label={muted ? 'Unmute video' : 'Mute video'}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setMuted((m) => !m)
+                }}
+              >
+                {muted ? (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <line x1="23" y1="9" x2="17" y2="15" />
+                    <line x1="17" y1="9" x2="23" y2="15" />
+                  </svg>
+                ) : (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                  </svg>
+                )}
+              </button>
+            )}
+          </div>
+        )
+      })}
+
+      {/* Left arrow */}
+      {activeSlides.length > 1 && (
+        <button
+          type="button"
+          className="ch-banner-arrow ch-banner-arrow-left"
+          onClick={(e) => {
+            e.stopPropagation()
+            prev()
+          }}
+          aria-label="Previous slide"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+        </button>
+      )}
+
+      {/* Right arrow */}
+      {activeSlides.length > 1 && (
+        <button
+          type="button"
+          className="ch-banner-arrow ch-banner-arrow-right"
+          onClick={(e) => {
+            e.stopPropagation()
+            next()
+          }}
+          aria-label="Next slide"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        </button>
+      )}
+
+      {/* Pill indicators */}
+      {activeSlides.length > 1 && (
+        <div className="ch-banner-controls">
+          {activeSlides.map((_, i) => (
+            <button
+              key={i}
+              type="button"
+              className={`ch-banner-pill${i === current ? ' active' : ''}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                goTo(i)
+              }}
+              aria-label={`Go to slide ${i + 1}`}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
