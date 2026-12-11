@@ -5,6 +5,7 @@ import { RECORDS, FAMILY_RECORDS, PRESCRIPTIONS, STORAGE_USED_GB, STORAGE_TOTAL_
 import type { BannerSlide } from '@/components/dashboard/data'
 import Banner from '@/components/dashboard/Banner'
 import { matchesTokens } from '@/components/dashboard/searchIndex'
+import type { RecordWorkspaceItem } from '@/components/dashboard/RecordWorkspace'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -22,6 +23,7 @@ interface RecordsPageProps {
   slides: BannerSlide[]
   searchQuery?: string
   onClearSearch?: () => void
+  recordOverrides?: Record<string, Partial<RecordWorkspaceItem>>
 }
 
 // ─── Thumbnail colour map (by category) ──────────────────────────────────────
@@ -138,7 +140,7 @@ function RecordCard({
 
         {'demoRecord' in record && record.demoRecord && <div style={{ marginBottom: 7 }}><span className="ch-badge" style={{ background: '#eef2f0', color: '#5e6b67' }}>Demo record</span></div>}
 
-        <div className="ch-record-date">{record.date}</div>
+        <div className="ch-record-date">{record.date}{'time' in record && record.time ? ` · ${record.time}` : ''}</div>
         <div className="ch-record-hospital">{record.hospital}</div>
 
         {record.doctor && (
@@ -460,6 +462,7 @@ export default function RecordsPage({
   slides,
   searchQuery = '',
   onClearSearch,
+  recordOverrides,
 }: RecordsPageProps) {
   const [showModal, setShowModal] = useState(false)
 
@@ -475,12 +478,14 @@ export default function RecordsPage({
   const matchesRecord = (r: AnyRecordEntry) =>
     matchesTokens(`${r.hospital} ${r.doctor} ${r.reason} ${r.date} ${r.category}`, searchQuery)
 
-  const sorted = [...RECORDS]
+  const sorted = RECORDS.map((record) => ({ ...record, ...recordOverrides?.[record.id] }))
     .filter(matchesRecord)
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
 
-  const filteredPrescriptions = PRESCRIPTIONS.filter(matchesRecord)
-  const familyMemberRecords = FAMILY_RECORDS.filter(record => record.personName === familyMemberName)
+  const filteredPrescriptions = PRESCRIPTIONS.map((record) => ({ ...record, ...recordOverrides?.[record.id] })).filter(matchesRecord)
+  const familyMemberRecords = FAMILY_RECORDS
+    .map((record) => ({ ...record, ...recordOverrides?.[record.id] }))
+    .filter(record => record.personName === familyMemberName)
 
   const needsReview     = sorted.filter((r) => r.needsReview)
   const hospitalVisits  = sorted.filter((r) => r.category === 'hospital')

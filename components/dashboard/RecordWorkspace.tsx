@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 
 export interface RecordWorkspaceItem {
   id: string
@@ -8,12 +8,15 @@ export interface RecordWorkspaceItem {
   reason: string
   hospital: string
   date: string
+  time?: string
   doctor?: string
   files: number
   needsReview?: boolean
   demoRecord?: boolean
   personName?: string
 }
+
+export type RecordEditableFields = Pick<RecordWorkspaceItem, 'reason' | 'hospital' | 'date' | 'time' | 'doctor' | 'personName'>
 
 type ReportKind = 'original' | 'ocr' | 'extracted'
 
@@ -35,14 +38,17 @@ export function RecordWorkspace({
   record,
   onBack,
   onShare,
+  onUpdate,
   backLabel = 'Back to records',
 }: {
   record: RecordWorkspaceItem
   onBack: () => void
   onShare: () => void
+  onUpdate: (record: RecordWorkspaceItem) => void
   backLabel?: string
 }) {
   const [activeReport, setActiveReport] = useState<ReportKind>('original')
+  const [editing, setEditing] = useState(false)
   const demo = !!record.demoRecord
 
   const reportText = useMemo(() => [
@@ -84,7 +90,7 @@ export function RecordWorkspace({
         <div>
           <span className="ch-label">{record.category} record</span>
           <h1 className="ch-page-title">{record.reason}</h1>
-          <p className="ch-page-subtitle">{record.hospital} · {record.date}{record.doctor ? ` · ${record.doctor}` : ''}</p>
+          <p className="ch-page-subtitle">{record.personName ? `${record.personName} · ` : ''}{record.hospital} · {record.date}{record.time ? ` · ${record.time}` : ''}{record.doctor ? ` · ${record.doctor}` : ''}</p>
         </div>
         <div className="ch-record-detail-badges">
           <span className="ch-badge ch-badge-navy" style={{ textTransform: 'capitalize' }}>{record.category}</span>
@@ -98,10 +104,16 @@ export function RecordWorkspace({
           <span className="ch-record-status-dot" />
           <span>Share your health records with your care team</span>
         </div>
+        <div className="ch-record-toolbar-actions">
+        <button className="ch-btn ch-btn-secondary" onClick={() => setEditing(true)}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
+          Edit details
+        </button>
         <button className="ch-btn ch-btn-primary" onClick={onShare}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4m0-11-6.8 4"/></svg>
           Share records
         </button>
+        </div>
       </div>
 
       <section className="ch-record-report-card" aria-label="Record reports">
@@ -172,7 +184,84 @@ export function RecordWorkspace({
           <li><span>03</span><div><strong>Extracted data</strong><small>Values will need user review</small></div></li>
         </ol>
       </section>
+      {editing && <EditRecordDialog record={record} onClose={() => setEditing(false)} onSave={(updated) => { onUpdate(updated); setEditing(false) }} />}
     </main>
+  )
+}
+
+function dateInputValue(value: string) {
+  const match = value.match(/(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})/)
+  const parsed = match ? new Date(`${match[1]} ${match[2]} ${match[3]}`) : new Date(value)
+  if (Number.isNaN(parsed.getTime())) return ''
+  return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`
+}
+
+function dateDisplayValue(value: string, fallback: string) {
+  if (!value) return fallback
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(year, month - 1, day, 12)
+  return new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(date)
+}
+
+function timeInputValue(value = '') {
+  const twelveHour = value.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i)
+  if (twelveHour) {
+    let hour = Number(twelveHour[1]) % 12
+    if (twelveHour[3].toUpperCase() === 'PM') hour += 12
+    return `${String(hour).padStart(2, '0')}:${twelveHour[2]}`
+  }
+  return /^\d{2}:\d{2}$/.test(value) ? value : ''
+}
+
+function timeDisplayValue(value: string, fallback?: string) {
+  if (!value) return fallback || ''
+  const [hour, minute] = value.split(':').map(Number)
+  return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${hour >= 12 ? 'PM' : 'AM'}`
+}
+
+function EditRecordDialog({ record, onClose, onSave }: { record: RecordWorkspaceItem; onClose: () => void; onSave: (record: RecordWorkspaceItem) => void }) {
+  const [form, setForm] = useState({
+    reason: record.reason,
+    personName: record.personName || '',
+    hospital: record.hospital,
+    doctor: record.doctor || '',
+    date: dateInputValue(record.date),
+    time: timeInputValue(record.time),
+  })
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    onSave({
+      ...record,
+      reason: form.reason.trim() || record.reason,
+      personName: form.personName.trim() || record.personName || '',
+      hospital: form.hospital.trim() || record.hospital,
+      doctor: form.doctor.trim(),
+      date: dateDisplayValue(form.date, record.date),
+      time: timeDisplayValue(form.time, record.time),
+    })
+  }
+
+  return (
+    <div className="ch-backdrop" role="dialog" aria-modal="true" aria-labelledby="ch-edit-record-title" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <form className="ch-modal ch-record-edit-modal" onSubmit={submit}>
+        <div className="ch-modal-header">
+          <div><p className="ch-record-section-kicker">Record details</p><h2 className="ch-modal-title" id="ch-edit-record-title">Correct this record</h2></div>
+          <button type="button" className="ch-modal-close" onClick={onClose} aria-label="Close edit record form"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button>
+        </div>
+        <p className="ch-record-edit-intro">Update details that were read incorrectly. Changes apply in this dashboard session.</p>
+        <div className="ch-record-edit-grid">
+          <label className="ch-record-edit-field ch-record-edit-wide"><span>Record name</span><input autoFocus required value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></label>
+          <label className="ch-record-edit-field"><span>Patient name</span><input value={form.personName} onChange={(e) => setForm({ ...form, personName: e.target.value })} placeholder="Add or correct a name" /></label>
+          <label className="ch-record-edit-field"><span>Doctor or specialist</span><input value={form.doctor} onChange={(e) => setForm({ ...form, doctor: e.target.value })} placeholder="Doctor name" /></label>
+          <label className="ch-record-edit-field ch-record-edit-wide"><span>Clinic, hospital, or lab</span><input value={form.hospital} onChange={(e) => setForm({ ...form, hospital: e.target.value })} /></label>
+          <label className="ch-record-edit-field"><span>Record date</span><input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
+          <label className="ch-record-edit-field"><span>Record time</span><input type="time" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} /></label>
+        </div>
+        <div className="ch-record-edit-note">Corrections stay in this dashboard preview. Secure record saving across devices needs a connected records service.</div>
+        <div className="ch-record-edit-actions"><button type="button" className="ch-btn ch-btn-secondary" onClick={onClose}>Cancel</button><button type="submit" className="ch-btn ch-btn-primary">Save changes</button></div>
+      </form>
+    </div>
   )
 }
 
@@ -226,4 +315,3 @@ export function ShareRecordDialog({ record, onClose }: { record: RecordWorkspace
     </div>
   )
 }
-

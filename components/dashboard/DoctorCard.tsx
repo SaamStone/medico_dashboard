@@ -20,9 +20,11 @@ interface DoctorCardProps {
   doctor: Doctor
   onClick: () => void
   index?: number
+  isSaved?: boolean
+  onToggleSaved?: (doctorId: string) => void
 }
 
-export default function DoctorCard({ doctor, onClick, index = 0 }: DoctorCardProps) {
+export default function DoctorCard({ doctor, onClick, index = 0, isSaved = false, onToggleSaved }: DoctorCardProps) {
   const gradient = PHOTO_GRADIENTS[index % PHOTO_GRADIENTS.length]
 
   return (
@@ -38,6 +40,18 @@ export default function DoctorCard({ doctor, onClick, index = 0 }: DoctorCardPro
         />
         {/* Dark gradient overlay from bottom */}
         <div className="ch-doctor-photo-gradient" />
+
+        {onToggleSaved && (
+          <button
+            type="button"
+            className={`ch-doctor-save${isSaved ? ' is-saved' : ''}`}
+            aria-label={`${isSaved ? 'Remove' : 'Save'} ${doctor.name} ${isSaved ? 'from' : 'to'} your saved doctors`}
+            aria-pressed={isSaved}
+            onClick={(e) => { e.stopPropagation(); onToggleSaved(doctor.id) }}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.4l6.1-.9L12 3z"/></svg>
+          </button>
+        )}
 
         {/* Name + qualifications over photo */}
         <div className="ch-doctor-name-over">

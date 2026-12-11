@@ -10,6 +10,8 @@ import { matchesTokens } from './searchIndex'
 interface DoctorsPageProps {
   onViewDoctor: (doctorId: string) => void
   slides: BannerSlide[]
+  savedDoctorIds: string[]
+  onToggleSavedDoctor: (doctorId: string) => void
   searchQuery?: string
   onClearSearch?: () => void
 }
@@ -40,10 +42,12 @@ interface DoctorRowProps {
   subLabel?: string
   doctors: typeof DOCTORS
   onViewDoctor: (id: string) => void
+  savedDoctorIds: string[]
+  onToggleSavedDoctor: (doctorId: string) => void
   startIndex?: number
 }
 
-function DoctorRow({ title, subLabel, doctors, onViewDoctor, startIndex = 0 }: DoctorRowProps) {
+function DoctorRow({ title, subLabel, doctors, onViewDoctor, savedDoctorIds, onToggleSavedDoctor, startIndex = 0 }: DoctorRowProps) {
   if (doctors.length === 0) return null
   return (
     <div className="ch-row-section">
@@ -60,6 +64,8 @@ function DoctorRow({ title, subLabel, doctors, onViewDoctor, startIndex = 0 }: D
             doctor={doc}
             index={startIndex + i}
             onClick={() => onViewDoctor(doc.id)}
+            isSaved={savedDoctorIds.includes(doc.id)}
+            onToggleSaved={onToggleSavedDoctor}
           />
         ))}
       </div>
@@ -67,7 +73,7 @@ function DoctorRow({ title, subLabel, doctors, onViewDoctor, startIndex = 0 }: D
   )
 }
 
-export default function DoctorsPage({ onViewDoctor, slides, searchQuery = '', onClearSearch }: DoctorsPageProps) {
+export default function DoctorsPage({ onViewDoctor, slides, searchQuery = '', onClearSearch, savedDoctorIds, onToggleSavedDoctor }: DoctorsPageProps) {
   const [nearMeActive, setNearMeActive] = useState(true)
   const [selectedSpecialty, setSelectedSpecialty] = useState('All specialties')
   const [maxDistanceKm, setMaxDistanceKm] = useState<number>(Infinity)
@@ -190,6 +196,26 @@ export default function DoctorsPage({ onViewDoctor, slides, searchQuery = '', on
         )}
       </div>
 
+      {savedDoctorIds.length > 0 ? (
+        <DoctorRow
+          title="Saved doctors"
+          subLabel="Your quick-access list"
+          doctors={DOCTORS.filter((doctor) => savedDoctorIds.includes(doctor.id))}
+          onViewDoctor={onViewDoctor}
+          savedDoctorIds={savedDoctorIds}
+          onToggleSavedDoctor={onToggleSavedDoctor}
+          startIndex={0}
+        />
+      ) : (
+        <section className="ch-doctor-playlist-empty" aria-label="Saved doctors">
+          <span className="ch-doctor-playlist-icon" aria-hidden="true">☆</span>
+          <div>
+            <strong>Your doctors</strong>
+            <p>Save doctors or specialists to keep their profiles close at hand.</p>
+          </div>
+        </section>
+      )}
+
       {/* Banner */}
       <div style={{ marginTop: 0 }}>
         <Banner slides={slides} />
@@ -209,6 +235,8 @@ export default function DoctorsPage({ onViewDoctor, slides, searchQuery = '', on
         title="Near you"
         doctors={nearYou}
         onViewDoctor={onViewDoctor}
+        savedDoctorIds={savedDoctorIds}
+        onToggleSavedDoctor={onToggleSavedDoctor}
         startIndex={0}
       />
 
@@ -217,6 +245,8 @@ export default function DoctorsPage({ onViewDoctor, slides, searchQuery = '', on
         subLabel="Paediatricians & child specialists"
         doctors={childCare}
         onViewDoctor={onViewDoctor}
+        savedDoctorIds={savedDoctorIds}
+        onToggleSavedDoctor={onToggleSavedDoctor}
         startIndex={8}
       />
 
@@ -225,6 +255,8 @@ export default function DoctorsPage({ onViewDoctor, slides, searchQuery = '', on
         subLabel="Based on your recent records. This is not a diagnosis."
         doctors={suggested}
         onViewDoctor={onViewDoctor}
+        savedDoctorIds={savedDoctorIds}
+        onToggleSavedDoctor={onToggleSavedDoctor}
         startIndex={0}
       />
 
@@ -232,6 +264,8 @@ export default function DoctorsPage({ onViewDoctor, slides, searchQuery = '', on
         title="Cardiology"
         doctors={cardiology}
         onViewDoctor={onViewDoctor}
+        savedDoctorIds={savedDoctorIds}
+        onToggleSavedDoctor={onToggleSavedDoctor}
         startIndex={4}
       />
 
@@ -239,6 +273,8 @@ export default function DoctorsPage({ onViewDoctor, slides, searchQuery = '', on
         title="Orthopaedics"
         doctors={orthopaedics}
         onViewDoctor={onViewDoctor}
+        savedDoctorIds={savedDoctorIds}
+        onToggleSavedDoctor={onToggleSavedDoctor}
         startIndex={1}
       />
 
@@ -246,6 +282,8 @@ export default function DoctorsPage({ onViewDoctor, slides, searchQuery = '', on
         title="Dental"
         doctors={dental}
         onViewDoctor={onViewDoctor}
+        savedDoctorIds={savedDoctorIds}
+        onToggleSavedDoctor={onToggleSavedDoctor}
         startIndex={2}
       />
 
@@ -253,6 +291,8 @@ export default function DoctorsPage({ onViewDoctor, slides, searchQuery = '', on
         title="Eye care"
         doctors={eyeCare}
         onViewDoctor={onViewDoctor}
+        savedDoctorIds={savedDoctorIds}
+        onToggleSavedDoctor={onToggleSavedDoctor}
         startIndex={3}
       />
 
@@ -260,6 +300,8 @@ export default function DoctorsPage({ onViewDoctor, slides, searchQuery = '', on
         title="General medicine"
         doctors={generalMed}
         onViewDoctor={onViewDoctor}
+        savedDoctorIds={savedDoctorIds}
+        onToggleSavedDoctor={onToggleSavedDoctor}
         startIndex={5}
       />
     </div>

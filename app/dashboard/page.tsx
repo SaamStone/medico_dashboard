@@ -2,6 +2,7 @@
 
 import './dashboard.css'
 import './dashboard-refresh.css'
+import './dashboard-features.css'
 import { useState, useCallback, useEffect } from 'react'
 import Sidebar from '@/components/dashboard/Sidebar'
 import TopHeader from '@/components/dashboard/TopHeader'
@@ -48,6 +49,8 @@ export default function DashboardPage() {
     plan: CURRENT_PLAN,
     billing: 'monthly',
   })
+  const [savedDoctorIds, setSavedDoctorIds] = useState<string[]>([])
+  const [recordOverrides, setRecordOverrides] = useState<Record<string, Partial<RecordWorkspaceItem>>>({})
 
   // Record workspace and secure-share dialog state
   const [viewingRecord, setViewingRecord] = useState<RecordWorkspaceItem | null>(null)
@@ -130,12 +133,12 @@ export default function DashboardPage() {
     const rec = [...RECORDS, ...FAMILY_RECORDS, ...PRESCRIPTIONS].find(r => r.id === recordId)
     if (rec) {
       setRecordReturnPage(activePage)
-      setViewingRecord(rec)
+      setViewingRecord({ ...rec, ...recordOverrides[recordId] })
       setActivePage('record-detail')
       document.querySelector('.ch-content-area')?.scrollTo({ top: 0 })
       window.scrollTo({ top: 0 })
     }
-  }, [activePage])
+  }, [activePage, recordOverrides])
 
   const backFromRecord = useCallback(() => {
     setViewingRecord(null)
@@ -182,7 +185,18 @@ export default function DashboardPage() {
   // Open the share configuration. A real link is created only after secure cloud storage is connected.
   const shareRecord = useCallback((recordId: string) => {
     const rec = [...RECORDS, ...FAMILY_RECORDS, ...PRESCRIPTIONS].find(r => r.id === recordId)
-    if (rec) setSharingRecord(rec)
+    if (rec) setSharingRecord({ ...rec, ...recordOverrides[recordId] })
+  }, [recordOverrides])
+
+  const toggleSavedDoctor = useCallback((doctorId: string) => {
+    setSavedDoctorIds((current) => current.includes(doctorId)
+      ? current.filter((id) => id !== doctorId)
+      : [...current, doctorId])
+  }, [])
+
+  const updateRecord = useCallback((record: RecordWorkspaceItem) => {
+    setRecordOverrides((current) => ({ ...current, [record.id]: record }))
+    setViewingRecord(record)
   }, [])
 
   // "Add record" button shown in TopHeader only on Records page
@@ -228,6 +242,7 @@ export default function DashboardPage() {
               onExternalModalClose={() => setShowAddRecord(false)}
               searchQuery={sectionSearch}
               onClearSearch={() => setSectionSearch('')}
+              recordOverrides={recordOverrides}
             />
           )}
           {activePage === 'family-records' && familyRecordsMember && (
@@ -236,6 +251,7 @@ export default function DashboardPage() {
               onShareRecord={shareRecord}
               slides={recordsSlides}
               familyMemberName={familyRecordsMember}
+              recordOverrides={recordOverrides}
               onBackToAllRecords={() => { setFamilyRecordsMember(null); setActivePage('Family') }}
             />
           )}
@@ -244,12 +260,15 @@ export default function DashboardPage() {
               record={viewingRecord}
               onBack={backFromRecord}
               onShare={() => shareRecord(viewingRecord.id)}
+              onUpdate={updateRecord}
               backLabel={recordReturnPage === 'family-records' && familyRecordsMember ? `Back to ${familyRecordsMember}’s records` : recordReturnPage === 'History' ? 'Back to consultation history' : 'Back to records'}
             />
           )}
           {activePage === 'Doctors'       && (
             <DoctorsPage
               onViewDoctor={viewDoctor}
+              savedDoctorIds={savedDoctorIds}
+              onToggleSavedDoctor={toggleSavedDoctor}
               slides={doctorsSlides}
               searchQuery={sectionSearch}
               onClearSearch={() => setSectionSearch('')}
