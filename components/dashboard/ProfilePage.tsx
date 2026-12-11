@@ -151,7 +151,7 @@ export default function ProfilePage({ plan, onNavigate }: ProfilePageProps) {
   const storagePercent = (2.1 / 50) * 100
 
   return (
-    <div className="ch-page">
+    <div className="ch-page ch-profile-page">
       <div className="ch-page-header">
         <div>
           <p className="ch-label">Profile</p>
@@ -160,7 +160,7 @@ export default function ProfilePage({ plan, onNavigate }: ProfilePageProps) {
       </div>
 
       {/* Main two-column layout */}
-      <div style={{ display: 'grid', gridTemplateColumns: '520px 1fr', gap: 48, alignItems: 'flex-start' }}>
+      <div className="ch-profile-layout" style={{ display: 'grid', gridTemplateColumns: '520px 1fr', gap: 48, alignItems: 'flex-start' }}>
         {/* Left: ID card */}
         <div>
           <FullIDCard

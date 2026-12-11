@@ -38,7 +38,7 @@ export default function PlansPage({ currentPlan, onNavigate, onSelectPlan }: Pla
   }
 
   return (
-    <div className="ch-page">
+    <div className="ch-page ch-plans-page">
       <div className="ch-page-header">
         <div>
           <p className="ch-label">Plans</p>
@@ -71,7 +71,7 @@ export default function PlansPage({ currentPlan, onNavigate, onSelectPlan }: Pla
       </div>
 
       {/* Plan cards */}
-      <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start' }}>
+      <div className="ch-plan-grid" style={{ display: 'flex', gap: 24, alignItems: 'flex-start' }}>
 
         {/* BASIC */}
         <div className="ch-plan-card">

@@ -1,21 +1,24 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { RECORDS, PRESCRIPTIONS, STORAGE_USED_GB, STORAGE_TOTAL_GB } from '@/components/dashboard/data'
+import { RECORDS, FAMILY_RECORDS, PRESCRIPTIONS, STORAGE_USED_GB, STORAGE_TOTAL_GB } from '@/components/dashboard/data'
 import type { BannerSlide } from '@/components/dashboard/data'
 import Banner from '@/components/dashboard/Banner'
 import { matchesTokens } from '@/components/dashboard/searchIndex'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-type RecordEntry = typeof RECORDS[number]
+type RecordEntry = typeof RECORDS[number] | typeof FAMILY_RECORDS[number]
 type PrescriptionEntry = typeof PRESCRIPTIONS[number]
+type AnyRecordEntry = RecordEntry | PrescriptionEntry
 
 interface RecordsPageProps {
   onViewRecord: (recordId: string) => void
   onShareRecord: (recordId: string) => void
   externalShowModal?: boolean
   onExternalModalClose?: () => void
+  familyMemberName?: string | null
+  onBackToAllRecords?: () => void
   slides: BannerSlide[]
   searchQuery?: string
   onClearSearch?: () => void
@@ -63,7 +66,7 @@ function RecordCard({
   onView,
   onShare,
 }: {
-  record: RecordEntry | PrescriptionEntry
+  record: AnyRecordEntry
   featured?: boolean
   needsReview?: boolean
   onView: () => void
@@ -133,6 +136,8 @@ function RecordCard({
           </div>
         )}
 
+        {'demoRecord' in record && record.demoRecord && <div style={{ marginBottom: 7 }}><span className="ch-badge" style={{ background: '#eef2f0', color: '#5e6b67' }}>Demo record</span></div>}
+
         <div className="ch-record-date">{record.date}</div>
         <div className="ch-record-hospital">{record.hospital}</div>
 
@@ -180,13 +185,15 @@ function RowSection({
   title,
   records,
   featuredFirst = false,
+  grid = false,
   needsReviewAll = false,
   onViewRecord,
   onShareRecord,
 }: {
   title: string
-  records: (RecordEntry | PrescriptionEntry)[]
+  records: AnyRecordEntry[]
   featuredFirst?: boolean
+  grid?: boolean
   needsReviewAll?: boolean
   onViewRecord: (id: string) => void
   onShareRecord: (id: string) => void
@@ -194,14 +201,14 @@ function RowSection({
   if (records.length === 0) return null
 
   return (
-    <section className="ch-row-section">
+    <section className={`ch-row-section${grid ? ' ch-row-section-grid' : ''}`}>
       <div className="ch-row-header">
         <div>
           <h2 className="ch-row-title">{title}</h2>
           <p className="ch-row-sub">{records.length} record{records.length !== 1 ? 's' : ''}</p>
         </div>
       </div>
-      <div className="ch-row-scroll">
+      <div className={`ch-row-scroll${grid ? ' ch-record-grid' : ''}`}>
         {records.map((rec, idx) => (
           <RecordCard
             key={rec.id}
@@ -443,6 +450,8 @@ export default function RecordsPage({
   onShareRecord,
   externalShowModal,
   onExternalModalClose,
+  familyMemberName = null,
+  onBackToAllRecords,
   slides,
   searchQuery = '',
   onClearSearch,
@@ -458,7 +467,7 @@ export default function RecordsPage({
   }, [externalShowModal, onExternalModalClose])
 
   // Filter records & prescriptions by Records-section search query, newest first
-  const matchesRecord = (r: RecordEntry | PrescriptionEntry) =>
+  const matchesRecord = (r: AnyRecordEntry) =>
     matchesTokens(`${r.hospital} ${r.doctor} ${r.reason} ${r.date} ${r.category}`, searchQuery)
 
   const sorted = [...RECORDS]
@@ -466,6 +475,7 @@ export default function RecordsPage({
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
 
   const filteredPrescriptions = PRESCRIPTIONS.filter(matchesRecord)
+  const familyMemberRecords = FAMILY_RECORDS.filter(record => record.personName === familyMemberName)
 
   const needsReview     = sorted.filter((r) => r.needsReview)
   const hospitalVisits  = sorted.filter((r) => r.category === 'hospital')
@@ -476,7 +486,26 @@ export default function RecordsPage({
 
   return (
     <>
-      <div className="ch-page">
+      <div className={`ch-page${familyMemberName ? ' ch-family-records-page' : ''}`}>
+        {familyMemberName ? <>
+          <div className="ch-page-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20 }}>
+            <div>
+              <h1 className="ch-page-title">{familyMemberName}&rsquo;s records</h1>
+              <p className="ch-page-subtitle">Records saved in this family profile. Demo examples are labeled.</p>
+            </div>
+            <button className="ch-btn ch-btn-secondary" onClick={onBackToAllRecords}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/><path d="M20 12H9"/></svg>
+              Back to family
+            </button>
+          </div>
+          {familyMemberRecords.length > 0 ? <RowSection
+            title="Family records"
+            records={familyMemberRecords}
+            grid
+            onViewRecord={onViewRecord}
+            onShareRecord={onShareRecord}
+          /> : <div className="ch-card" style={{ padding: 32, color: 'var(--text-sec)' }}>No records are linked to this family profile yet.</div>}
+        </> : <>
         {/* Banner — straight after top header, no search bar */}
         <div style={{ marginBottom: 0 }}>
           <Banner slides={slides} />
@@ -556,6 +585,7 @@ export default function RecordsPage({
           onViewRecord={onViewRecord}
           onShareRecord={onShareRecord}
         />
+        </>}
       </div>
 
       {/* Add Record Modal */}

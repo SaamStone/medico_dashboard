@@ -50,7 +50,7 @@ export default function HistoryPage({
   }
 
   return (
-    <div className="ch-page" style={{ paddingBottom: 96 }}>
+    <div className="ch-page ch-history-page" style={{ paddingBottom: 96 }}>
       {/* "Viewing" badge */}
       <div style={{ marginBottom: 24 }}>
         <span className="ch-badge ch-badge-navy">Viewing: Ravi (You)</span>
@@ -74,7 +74,7 @@ export default function HistoryPage({
       </div>
 
       {/* Filter row */}
-      <div style={{ marginTop: 24, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="ch-history-filters" style={{ marginTop: 24, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={{ position: 'relative', flex: '1 1 220px', minWidth: 180 }}>
           <svg style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-sec)', pointerEvents: 'none' }}
             width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

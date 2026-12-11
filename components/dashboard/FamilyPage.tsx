@@ -227,7 +227,7 @@ export default function FamilyPage({
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 24, marginTop: 24 }}>
+      <div className="ch-family-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 24, marginTop: 24 }}>
         {filteredMembers.map((member, i) => (
           <FamilyMemberCard key={member.id} member={member} bgIndex={i} onViewRecords={() => onViewMemberRecords(member.name)} />
         ))}

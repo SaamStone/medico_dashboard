@@ -228,6 +228,23 @@ export const RECORDS = [
   },
 ]
 
+// Demo-only family document entries so member-specific record views can be
+// previewed before records storage and family ownership are connected.
+export const FAMILY_RECORDS = [
+  { id: 'fam-lakshmi-1', personId: FAMILY_MEMBERS[0].id, personName: FAMILY_MEMBERS[0].name, hospital: 'Family archive · demo', date: 'Sample · 10 Nov 2025', doctor: '', reason: 'Visit summary', files: 1, category: 'hospital', needsReview: false, thumbnail: '', demoRecord: true },
+  { id: 'fam-lakshmi-2', personId: FAMILY_MEMBERS[0].id, personName: FAMILY_MEMBERS[0].name, hospital: 'Family archive · demo', date: 'Sample · 04 Nov 2025', doctor: '', reason: 'Lab report', files: 1, category: 'lab', needsReview: false, thumbnail: '', demoRecord: true },
+  { id: 'fam-lakshmi-3', personId: FAMILY_MEMBERS[0].id, personName: FAMILY_MEMBERS[0].name, hospital: 'Family archive · demo', date: 'Sample · 28 Oct 2025', doctor: '', reason: 'Prescription', files: 1, category: 'prescription', needsReview: false, thumbnail: '', demoRecord: true },
+  { id: 'fam-lakshmi-4', personId: FAMILY_MEMBERS[0].id, personName: FAMILY_MEMBERS[0].name, hospital: 'Family archive · demo', date: 'Sample · 16 Oct 2025', doctor: '', reason: 'Dental record', files: 1, category: 'dental', needsReview: false, thumbnail: '', demoRecord: true },
+  { id: 'fam-lakshmi-5', personId: FAMILY_MEMBERS[0].id, personName: FAMILY_MEMBERS[0].name, hospital: 'Family archive · demo', date: 'Sample · 02 Oct 2025', doctor: '', reason: 'Eye care record', files: 1, category: 'eye', needsReview: false, thumbnail: '', demoRecord: true },
+  { id: 'fam-suresh-1', personId: FAMILY_MEMBERS[1].id, personName: FAMILY_MEMBERS[1].name, hospital: 'Family archive · demo', date: 'Sample · 22 Sep 2025', doctor: '', reason: 'Visit summary', files: 1, category: 'hospital', needsReview: false, thumbnail: '', demoRecord: true },
+  { id: 'fam-suresh-2', personId: FAMILY_MEMBERS[1].id, personName: FAMILY_MEMBERS[1].name, hospital: 'Family archive · demo', date: 'Sample · 12 Sep 2025', doctor: '', reason: 'Lab report', files: 1, category: 'lab', needsReview: false, thumbnail: '', demoRecord: true },
+  { id: 'fam-suresh-3', personId: FAMILY_MEMBERS[1].id, personName: FAMILY_MEMBERS[1].name, hospital: 'Family archive · demo', date: 'Sample · 02 Sep 2025', doctor: '', reason: 'Prescription', files: 1, category: 'prescription', needsReview: false, thumbnail: '', demoRecord: true },
+  { id: 'fam-priya-1', personId: FAMILY_MEMBERS[2].id, personName: FAMILY_MEMBERS[2].name, hospital: 'Family archive · demo', date: 'Sample · 05 Oct 2025', doctor: '', reason: 'Visit summary', files: 1, category: 'hospital', needsReview: false, thumbnail: '', demoRecord: true },
+  { id: 'fam-priya-2', personId: FAMILY_MEMBERS[2].id, personName: FAMILY_MEMBERS[2].name, hospital: 'Family archive · demo', date: 'Sample · 25 Sep 2025', doctor: '', reason: 'Dental record', files: 1, category: 'dental', needsReview: false, thumbnail: '', demoRecord: true },
+  { id: 'fam-priya-3', personId: FAMILY_MEMBERS[2].id, personName: FAMILY_MEMBERS[2].name, hospital: 'Family archive · demo', date: 'Sample · 12 Sep 2025', doctor: '', reason: 'Lab report', files: 1, category: 'lab', needsReview: false, thumbnail: '', demoRecord: true },
+  { id: 'fam-priya-4', personId: FAMILY_MEMBERS[2].id, personName: FAMILY_MEMBERS[2].name, hospital: 'Family archive · demo', date: 'Sample · 28 Aug 2025', doctor: '', reason: 'Prescription', files: 1, category: 'prescription', needsReview: false, thumbnail: '', demoRecord: true },
+]
+
 export const PRESCRIPTIONS = [
   {
     id: 'presc-1',

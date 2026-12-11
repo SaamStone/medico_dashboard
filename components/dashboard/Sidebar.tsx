@@ -109,9 +109,17 @@ export default function Sidebar({ activePage, onNavigate, onProfilePage, onPlans
       <button
         className="ch-sidebar-logo"
         onClick={() => onNavigate('Records')}
+        aria-label="Chraka AI home — Connected care"
       >
-        <span style={{ fontFamily: "'Cormorant Garamond','Lora',Georgia,serif", fontSize: 22, fontWeight: 700, color: '#fff', letterSpacing: '-0.01em' }}>
-          Chraka AI
+        <span className="ch-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 34 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M9.2 21.5h17.2a5.6 5.6 0 0 0 .4-11.2A9.4 9.4 0 0 0 9 8.2a6.7 6.7 0 0 0 .2 13.3Z" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M10.6 16.5h4.2l2-3.2 2.5 7.1 2-4h3.9" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+        <span className="ch-brand-copy">
+          <span className="ch-brand-name">Chraka AI</span>
+          <span className="ch-brand-tagline">Connected care</span>
         </span>
       </button>
 
@@ -160,7 +168,7 @@ export default function Sidebar({ activePage, onNavigate, onProfilePage, onPlans
       </div>
 
       {/* ── Nav groups ── */}
-      <nav style={{ flex: 1, overflowY: 'auto', padding: '8px 0' }}>
+      <nav aria-label="Dashboard navigation" style={{ flex: 1, overflowY: 'auto', padding: '8px 0' }}>
         <div className="ch-sidebar-group-label">MENU</div>
         <NavItem page="Records" />
         <NavItem page="Doctors" />

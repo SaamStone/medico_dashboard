@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { RECORDS, DOCTORS, PAST_AI_QUESTIONS } from '@/components/dashboard/data'
+import { RECORDS, FAMILY_RECORDS, DOCTORS, PAST_AI_QUESTIONS, FAMILY_MEMBERS, OWNER } from '@/components/dashboard/data'
 
 interface AIPageProps {
   plan: 'basic' | 'care' | 'family-care'
@@ -96,15 +96,20 @@ function DoctorAccordion({ doctorIds, showAll, onViewDoctor }: { doctorIds: stri
 export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPageProps) {
   const [view, setView] = useState<'empty' | 'answer'>('empty')
   const [inputValue, setInputValue] = useState('')
+  const [submittedQuestion, setSubmittedQuestion] = useState('')
+  const [followupValue, setFollowupValue] = useState('')
+  const [submitError, setSubmitError] = useState('')
   const [showPastPanel, setShowPastPanel] = useState(false)
   const [showAllDoctors, setShowAllDoctors] = useState(false)
   const [selectedRecords, setSelectedRecords] = useState<string[]>([])
+  const [selectedRecordPerson, setSelectedRecordPerson] = useState('owner')
   const [showSelectPanel, setShowSelectPanel] = useState(false)
 
   useEffect(() => {
     if (!externalSearchAction) return
     if (externalSearchAction.kind === 'ai-question') {
       setInputValue(externalSearchAction.payload)
+      setSubmittedQuestion(externalSearchAction.payload)
       setView('answer')
     } else if (externalSearchAction.kind === 'ai-record') {
       setSelectedRecords((prev) =>
@@ -114,9 +119,23 @@ export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPag
     }
   }, [externalSearchAction])
 
-  const handleSend = () => {
-    if (inputValue.trim() || true) setView('answer')
+  const handleSend = (question = inputValue) => {
+    const cleanQuestion = question.trim()
+    if (!cleanQuestion) {
+      setSubmitError('Enter a question to continue.')
+      return
+    }
+    setSubmitError('')
+    setInputValue(cleanQuestion)
+    setSubmittedQuestion(cleanQuestion)
+    setFollowupValue('')
+    setView('answer')
   }
+
+  const hasSampleAnswer = selectedRecords.includes('rec-1') && /fracture|knee|wrist/i.test(submittedQuestion)
+  const recordsForSelectedPerson = selectedRecordPerson === 'owner'
+    ? RECORDS
+    : FAMILY_RECORDS.filter(record => record.personId === selectedRecordPerson)
 
   if (plan === 'basic') {
     return (
@@ -145,7 +164,7 @@ export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPag
   }
 
   return (
-    <div className="ch-page" style={{ paddingBottom: view === 'answer' ? 100 : 48 }}>
+    <div className="ch-page ch-ai-page" style={{ paddingBottom: view === 'answer' ? 144 : 48 }}>
       {/* Top right: Past questions */}
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 24 }}>
         <button className="ch-btn ch-btn-ghost" onClick={() => setShowPastPanel(true)} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -162,14 +181,14 @@ export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPag
 
           {/* Selected record chips */}
           {selectedRecords.length > 0 && (
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <div className="ch-ai-selected-records">
               {selectedRecords.map(id => {
                 const rec = RECORDS.find(r => r.id === id)
                 if (!rec) return null
                 return (
-                  <span key={id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 12px', background: 'var(--bg-surface)', border: '1px solid var(--ch-border)', borderRadius: 999, fontSize: 13 }}>
+                  <span key={id} className="ch-ai-record-chip">
                     {rec.hospital.split(',')[0]}
-                    <button onClick={() => setSelectedRecords(s => s.filter(x => x !== id))} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-sec)', lineHeight: 1, padding: 0 }}>×</button>
+                    <button aria-label={`Remove ${rec.hospital.split(',')[0]}`} onClick={() => setSelectedRecords(s => s.filter(x => x !== id))}>×</button>
                   </span>
                 )
               })}
@@ -179,23 +198,26 @@ export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPag
           <div className="ch-ai-search-wrap">
             <button className="ch-ai-select-records-btn" onClick={() => setShowSelectPanel(true)}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14,2 14,8 20,8"/></svg>
-              Select records
+              Select records{selectedRecords.length > 0 && <span className="ch-ai-record-count">{selectedRecords.length}</span>}
             </button>
             <input
               className="ch-ai-input"
               placeholder="Ask a question about your records"
               value={inputValue}
-              onChange={e => setInputValue(e.target.value)}
+              onChange={e => { setInputValue(e.target.value); setSubmitError('') }}
               onKeyDown={e => e.key === 'Enter' && handleSend()}
+              aria-label="Ask about your selected health records"
             />
-            <button className="ch-ai-send-btn" onClick={handleSend}>
+            <button className="ch-ai-send-btn" onClick={() => handleSend()} disabled={!inputValue.trim()} aria-label="Send question">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
             </button>
           </div>
 
+          {submitError && <p className="ch-ai-error" role="alert">{submitError}</p>}
+
           <div className="ch-ai-prompt-chips">
             {['Summarise my last visit', 'Explain my medicines and timings', 'When is my next check-up?'].map(chip => (
-              <button key={chip} className="ch-chip" onClick={handleSend}>{chip}</button>
+              <button key={chip} className="ch-chip" onClick={() => { setInputValue(chip); setSubmitError('') }}>{chip}</button>
             ))}
           </div>
         </div>
@@ -203,23 +225,25 @@ export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPag
 
       {/* ── ANSWER STATE ── */}
       {view === 'answer' && (
-        <div style={{ maxWidth: 800, margin: '0 auto' }}>
-          {/* Question */}
-          <div style={{ fontSize: 20, fontWeight: 500, color: 'var(--navy)', marginBottom: 24 }}>
-            My knee has been paining after the fracture
+        <div className="ch-ai-answer-view">
+          <div className="ch-ai-message-row ch-ai-user-row">
+            <div className="ch-ai-user-message">{submittedQuestion}</div>
           </div>
 
           {/* Answer card */}
-          <div className="ch-answer-card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, fontSize: 13, color: 'var(--text-sec)' }}>
-              <span>🤖</span> Based on your selected records
+          <div className="ch-ai-message-row ch-ai-assistant-row">
+          {hasSampleAnswer ? <div className="ch-answer-card">
+            <div className="ch-ai-answer-heading">
+              <div className="ch-ai-answer-icon" aria-hidden="true">✳</div>
+              <div><strong>Example answer</strong><span>Based on the selected sample record</span></div>
+              <span className="ch-ai-source-status">Sources attached</span>
             </div>
 
-            <p style={{ fontSize: 15, lineHeight: 1.7, color: 'var(--text-primary)', marginBottom: 16 }}>
+            <p className="ch-ai-answer-intro">
               Based on your records from <strong>Yashoda Hospitals</strong> (14 Mar 2026, Dr. Anjali Reddy):
             </p>
 
-            <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 16 }}>
+            <ul className="ch-ai-findings" style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
               <li style={{ paddingLeft: 16, borderLeft: '2px solid var(--ch-border)', fontSize: 15, lineHeight: 1.7 }}>
                 Your right wrist fracture was treated on 14 Mar 2026. Dr. Anjali Reddy recommended 6 weeks of rest and a follow-up on 25 Apr 2026.{' '}
                 <SourceChip label="Yashoda Hospitals, 14 Mar · Treatment notes" />
@@ -235,7 +259,7 @@ export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPag
                 <SourceChip label="Yashoda Hospitals, 14 Mar · Follow-up" />
                 <div style={{ marginTop: 6, fontSize: 12, color: 'var(--ch-amber)' }}>⚠ Not clearly readable, please check the original.</div>
               </li>
-              <li style={{ paddingLeft: 16, borderLeft: '2px solid var(--ch-border)', fontSize: 15, lineHeight: 1.7, color: 'var(--text-sec)', fontStyle: 'italic' }}>
+              <li className="ch-ai-finding-unmatched" style={{ paddingLeft: 16, borderLeft: '2px solid var(--ch-border)', fontSize: 15, lineHeight: 1.7, color: 'var(--text-sec)', fontStyle: 'italic' }}>
                 I couldn't find information about your knee specifically in the selected records. If the knee pain is new, please consult an orthopaedic specialist.
               </li>
             </ul>
@@ -244,10 +268,14 @@ export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPag
               <span>⚠</span>
               <span>This is not a medical diagnosis or a replacement for a doctor. Please consult your doctor.</span>
             </div>
+          </div> : <div className="ch-ai-not-connected">
+            <div className="ch-ai-answer-icon" aria-hidden="true">✳</div>
+            <div><strong>Chraka AI</strong><p>The AI service isn’t connected in this preview yet. Once connected, answers can be grounded in the records you select.</p></div>
+          </div>}
           </div>
 
           {/* Doctors who may help */}
-          <div style={{ marginTop: 48 }}>
+          {hasSampleAnswer && <div style={{ marginTop: 32 }}>
             <h2 style={{ fontFamily: "'Cormorant Garamond','Lora',Georgia,serif", fontWeight: 600, fontSize: 24, color: 'var(--navy)', marginBottom: 4 }}>
               Doctors who may help
             </h2>
@@ -260,7 +288,7 @@ export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPag
                 <button className="ch-btn ch-btn-ghost" onClick={() => setShowAllDoctors(true)}>Show all 3 doctors</button>
               </div>
             )}
-          </div>
+          </div>}
         </div>
       )}
 
@@ -268,15 +296,17 @@ export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPag
       {view === 'answer' && (
         <div className="ch-ai-followup">
           <button className="ch-btn ch-btn-secondary ch-btn-sm" onClick={() => setShowSelectPanel(true)}>
-            Select records ▸
+            Records ({selectedRecords.length})
           </button>
           <input
-            className="ch-search-input"
+            className="ch-ai-followup-input"
             placeholder="Ask a follow-up question..."
-            style={{ flex: 1, height: 44, borderRadius: 999 }}
-            onKeyDown={e => e.key === 'Enter' && handleSend()}
+            value={followupValue}
+            onChange={e => setFollowupValue(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && handleSend(followupValue)}
+            aria-label="Ask a follow-up question"
           />
-          <button className="ch-ai-send-btn" onClick={handleSend} style={{ flexShrink: 0 }}>
+          <button className="ch-ai-send-btn" onClick={() => handleSend(followupValue)} disabled={!followupValue.trim()} aria-label="Send follow-up question" style={{ flexShrink: 0, position: 'static', transform: 'none' }}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
           </button>
         </div>
@@ -293,21 +323,34 @@ export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPag
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg>
               </button>
             </div>
-            <p style={{ fontSize: 13, color: 'var(--text-sec)', marginBottom: 20 }}>
-              Select at least one record so answers are based on your documents.
+            <p style={{ fontSize: 13, color: 'var(--text-sec)', marginBottom: 14 }}>
+              Choose a person to view their records. Profiles stay separate; select the documents you want Chraka AI to use.
             </p>
-            {RECORDS.map(rec => (
+            <div className="ch-ai-person-tabs" role="tablist" aria-label="Choose whose records to view">
+              <button type="button" role="tab" aria-selected={selectedRecordPerson === 'owner'} className={selectedRecordPerson === 'owner' ? 'active' : ''} onClick={() => setSelectedRecordPerson('owner')}>
+                {OWNER.name} <span>You</span>
+              </button>
+              {FAMILY_MEMBERS.map(member => (
+                <button type="button" role="tab" aria-selected={selectedRecordPerson === member.id} className={selectedRecordPerson === member.id ? 'active' : ''} key={member.id} onClick={() => setSelectedRecordPerson(member.id)}>
+                  {member.name} <span>{member.relationship}</span>
+                </button>
+              ))}
+            </div>
+            {recordsForSelectedPerson.length > 0 ? recordsForSelectedPerson.map(rec => (
               <div key={rec.id} onClick={() => setSelectedRecords(s => s.includes(rec.id) ? s.filter(x => x !== rec.id) : [...s, rec.id])}
                 style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--ch-border)', cursor: 'pointer' }}>
                 <input type="checkbox" readOnly checked={selectedRecords.includes(rec.id)} style={{ width: 16, height: 16, accentColor: 'var(--navy)' }} />
                 <div style={{ width: 40, height: 56, background: 'var(--bg-surface)', borderRadius: 6, flexShrink: 0 }} />
                 <div>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--navy)' }}>{rec.hospital.split(',')[0]}</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--navy)' }}>{'personName' in rec ? rec.reason : rec.hospital.split(',')[0]}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-sec)' }}>{rec.date}</div>
-                  <span className="ch-badge ch-badge-navy" style={{ fontSize: 11, marginTop: 4 }}>{rec.reason}</span>
+                  <span className="ch-badge ch-badge-navy" style={{ fontSize: 11, marginTop: 4 }}>{'personName' in rec ? 'Sample · ' : ''}{rec.reason}</span>
                 </div>
               </div>
-            ))}
+            )) : <div className="ch-ai-family-record-empty">
+              <strong>No records are linked to this profile yet</strong>
+              <p>Documents assigned to {FAMILY_MEMBERS.find(member => member.id === selectedRecordPerson)?.name ?? 'this profile'} will appear here.</p>
+            </div>}
             <div style={{ marginTop: 24 }}>
               <button className="ch-btn ch-btn-primary" style={{ width: '100%' }} onClick={() => setShowSelectPanel(false)}>
                 Done ({selectedRecords.length} selected)
@@ -329,7 +372,7 @@ export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPag
               </button>
             </div>
             {PAST_AI_QUESTIONS.map((q, i) => (
-              <div key={i} onClick={() => { setView('answer'); setShowPastPanel(false) }}
+              <div key={i} onClick={() => { setInputValue(q.q); setSubmittedQuestion(q.q); setView('answer'); setShowPastPanel(false) }}
                 style={{ padding: '14px 0', borderBottom: '1px solid var(--ch-border)', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
                 <div style={{ fontSize: 14, color: 'var(--navy)', flex: 1 }}>{q.q}</div>
                 <div style={{ fontSize: 12, color: 'var(--text-sec)', whiteSpace: 'nowrap', marginTop: 2 }}>{q.date}</div>
