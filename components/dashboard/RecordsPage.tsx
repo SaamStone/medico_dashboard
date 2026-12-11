@@ -230,6 +230,7 @@ function AddRecordModal({ onClose }: { onClose: () => void }) {
   const [mode, setMode] = useState<'choose' | 'upload' | 'camera'>('choose')
   const [dragging, setDragging] = useState(false)
   const [selectedFiles, setSelectedFiles] = useState<File[]>([])
+  const [uploadNotice, setUploadNotice] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
 
   const storagePercent = (STORAGE_USED_GB / STORAGE_TOTAL_GB) * 100
@@ -325,6 +326,9 @@ function AddRecordModal({ onClose }: { onClose: () => void }) {
         {/* Upload mode */}
         {mode === 'upload' && (
           <div>
+            <div className="ch-record-cloud-notice" role="status">
+              Add your health records, including reports and scans. Files selected here stay in this browser session and will not be uploaded or saved.
+            </div>
             {/* Drag/drop zone */}
             <div
               onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
@@ -408,10 +412,11 @@ function AddRecordModal({ onClose }: { onClose: () => void }) {
               <button className="ch-btn ch-btn-secondary" onClick={onClose}>Cancel</button>
               <button className="ch-btn ch-btn-primary"
                 disabled={selectedFiles.length === 0}
-                onClick={() => { if (selectedFiles.length > 0) onClose() }}>
-                {selectedFiles.length > 0 ? `Upload ${selectedFiles.length} file${selectedFiles.length !== 1 ? 's' : ''}` : 'Upload'}
+                onClick={() => { if (selectedFiles.length > 0) setUploadNotice('No files were uploaded. Connect secure cloud storage before adding real health records.') }}>
+                {selectedFiles.length > 0 ? `Save ${selectedFiles.length} file${selectedFiles.length !== 1 ? 's' : ''}` : 'Select files first'}
               </button>
             </div>
+            {uploadNotice && <p className="ch-record-upload-notice" role="alert">{uploadNotice}</p>}
           </div>
         )}
 
@@ -593,3 +598,4 @@ export default function RecordsPage({
     </>
   )
 }
+

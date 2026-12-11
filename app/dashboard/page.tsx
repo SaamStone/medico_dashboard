@@ -16,6 +16,7 @@ import PaymentGatewayPage from '@/components/dashboard/PaymentGatewayPage'
 import type { CheckoutSelection, PaymentMethod } from '@/components/dashboard/PaymentGatewayPage'
 import DoctorProfilePage from '@/components/dashboard/DoctorProfilePage'
 import BookOPPage from '@/components/dashboard/BookOPPage'
+import { RecordWorkspace, ShareRecordDialog, type RecordWorkspaceItem } from '@/components/dashboard/RecordWorkspace'
 import type { SectionSearchItem } from '@/components/dashboard/searchIndex'
 import {
   CURRENT_PLAN,
@@ -48,10 +49,9 @@ export default function DashboardPage() {
     billing: 'monthly',
   })
 
-  // Record detail panel state
-  const [viewingRecord, setViewingRecord]   = useState<(typeof RECORDS[0] | typeof FAMILY_RECORDS[0] | typeof PRESCRIPTIONS[0]) | null>(null)
-  // Share toast state
-  const [shareToast, setShareToast]         = useState<string | null>(null)
+  // Record workspace and secure-share dialog state
+  const [viewingRecord, setViewingRecord] = useState<RecordWorkspaceItem | null>(null)
+  const [sharingRecord, setSharingRecord] = useState<RecordWorkspaceItem | null>(null)
 
   // Banner slide state — read-only on client, synced live with Founders Dashboard
   const [recordsSlides, setRecordsSlides] = useState<BannerSlide[]>(INITIAL_RECORDS_SLIDES)
@@ -179,13 +179,10 @@ export default function DashboardPage() {
     }
   }, [navigate, viewDoctor, viewRecord])
 
-  // Share record — copy link + show toast
+  // Open the share configuration. A real link is created only after secure cloud storage is connected.
   const shareRecord = useCallback((recordId: string) => {
     const rec = [...RECORDS, ...FAMILY_RECORDS, ...PRESCRIPTIONS].find(r => r.id === recordId)
-    const label = rec ? rec.hospital.split(',')[0] : 'Record'
-    navigator.clipboard.writeText(`https://chraka.ai/record/${recordId}`).catch(() => {})
-    setShareToast(`Link to "${label}" copied to clipboard`)
-    setTimeout(() => setShareToast(null), 3000)
+    if (rec) setSharingRecord(rec)
   }, [])
 
   // "Add record" button shown in TopHeader only on Records page
@@ -243,54 +240,12 @@ export default function DashboardPage() {
             />
           )}
           {activePage === 'record-detail' && viewingRecord && (
-            <main className="ch-page ch-record-detail-page">
-              <button className="ch-record-detail-back" onClick={backFromRecord}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/><path d="M20 12H9"/></svg>
-                {recordReturnPage === 'family-records' && familyRecordsMember ? `Back to ${familyRecordsMember}’s records` : recordReturnPage === 'History' ? 'Back to consultation history' : 'Back to records'}
-              </button>
-
-              <header className="ch-record-detail-page-header">
-                <div>
-                  <span className="ch-label">{viewingRecord.category} record</span>
-                  <h1 className="ch-page-title">{viewingRecord.reason}</h1>
-                  <p className="ch-page-subtitle">{viewingRecord.hospital} · {viewingRecord.date}{viewingRecord.doctor ? ` · ${viewingRecord.doctor}` : ''}</p>
-                </div>
-                <div className="ch-record-detail-badges">
-                  <span className="ch-badge ch-badge-navy" style={{ textTransform: 'capitalize' }}>{viewingRecord.category}</span>
-                  {viewingRecord.needsReview && <span className="ch-badge ch-badge-amber">Needs review</span>}
-                  {'demoRecord' in viewingRecord && viewingRecord.demoRecord && <span className="ch-badge" style={{ background: '#eef2f0', color: '#5e6b67' }}>Demo record</span>}
-                </div>
-              </header>
-
-              <div className="ch-record-detail-layout">
-                <section className="ch-record-document-viewer" aria-label="Document preview">
-                  <div className="ch-record-preview-placeholder">
-                    <div className="ch-record-preview-sheet">
-                      <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>
-                      <strong>{'demoRecord' in viewingRecord && viewingRecord.demoRecord ? 'Demo record' : 'Document preview unavailable'}</strong>
-                      <span>{'demoRecord' in viewingRecord && viewingRecord.demoRecord ? 'No original file is attached to this sample record.' : 'This record has no scan or document file attached in the dashboard preview.'}</span>
-                    </div>
-                  </div>
-                  <div className="ch-record-document-count">{viewingRecord.files} {viewingRecord.files === 1 ? 'file' : 'files'} listed</div>
-                </section>
-
-                <aside className="ch-record-detail-info">
-                  <h2>Record information</h2>
-                  <dl>
-                    <div><dt>Provider</dt><dd>{viewingRecord.hospital}</dd></div>
-                    <div><dt>Date</dt><dd>{viewingRecord.date}</dd></div>
-                    {viewingRecord.doctor && <div><dt>Doctor</dt><dd>{viewingRecord.doctor}</dd></div>}
-                    <div><dt>Record type</dt><dd>{viewingRecord.reason}</dd></div>
-                    <div><dt>Files</dt><dd>{viewingRecord.files} {viewingRecord.files === 1 ? 'file' : 'files'} listed</dd></div>
-                    {'personName' in viewingRecord && <div><dt>Family profile</dt><dd>{viewingRecord.personName}</dd></div>}
-                  </dl>
-                  <button className="ch-btn ch-btn-primary" onClick={() => shareRecord(viewingRecord.id)}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-                    Share record link
-                  </button>
-                </aside>
-              </div>
-            </main>
+            <RecordWorkspace
+              record={viewingRecord}
+              onBack={backFromRecord}
+              onShare={() => shareRecord(viewingRecord.id)}
+              backLabel={recordReturnPage === 'family-records' && familyRecordsMember ? `Back to ${familyRecordsMember}’s records` : recordReturnPage === 'History' ? 'Back to consultation history' : 'Back to records'}
+            />
           )}
           {activePage === 'Doctors'       && (
             <DoctorsPage
@@ -376,19 +331,8 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* ── Share toast ── */}
-      {shareToast && (
-        <div style={{
-          position: 'fixed', bottom: 32, left: '50%', transform: 'translateX(-50%)',
-          background: 'var(--navy)', color: '#fff', padding: '12px 24px',
-          borderRadius: 999, fontSize: 14, fontWeight: 500, zIndex: 500,
-          boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
-          animation: 'ch-fade-in 0.2s ease',
-          whiteSpace: 'nowrap',
-        }}>
-          {shareToast}
-        </div>
-      )}
+      {sharingRecord && <ShareRecordDialog record={sharingRecord} onClose={() => setSharingRecord(null)} />}
     </div>
   )
 }
+
