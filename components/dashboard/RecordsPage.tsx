@@ -11,7 +11,7 @@ import type { RecordWorkspaceItem } from '@/components/dashboard/RecordWorkspace
 
 type RecordEntry = typeof RECORDS[number] | typeof FAMILY_RECORDS[number]
 type PrescriptionEntry = typeof PRESCRIPTIONS[number]
-type AnyRecordEntry = RecordEntry | PrescriptionEntry
+type AnyRecordEntry = RecordWorkspaceItem
 
 interface RecordsPageProps {
   onViewRecord: (recordId: string) => void
@@ -24,6 +24,8 @@ interface RecordsPageProps {
   searchQuery?: string
   onClearSearch?: () => void
   recordOverrides?: Record<string, Partial<RecordWorkspaceItem>>
+  uploadedRecords?: RecordWorkspaceItem[]
+  onAddFiles?: (files: File[]) => void
 }
 
 // ─── Thumbnail colour map (by category) ──────────────────────────────────────
@@ -228,12 +230,17 @@ function RowSection({
 
 // ─── Add Record Modal ─────────────────────────────────────────────────────────
 
-function AddRecordModal({ onClose }: { onClose: () => void }) {
+function AddRecordModal({ onClose, onAddFiles }: { onClose: () => void; onAddFiles: (files: File[]) => void }) {
   const [mode, setMode] = useState<'choose' | 'upload' | 'camera'>('choose')
   const [dragging, setDragging] = useState(false)
   const [selectedFiles, setSelectedFiles] = useState<File[]>([])
   const [uploadNotice, setUploadNotice] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+  const selectFiles = (files: File[]) => {
+    const valid = files.filter(file => /\.(pdf|jpe?g|png)$/i.test(file.name) && file.size <= 20 * 1024 * 1024)
+    setSelectedFiles(previous => [...previous, ...valid])
+    setUploadNotice(valid.length === files.length ? '' : 'Only PDF, JPG and PNG files up to 20 MB can be added.')
+  }
 
   const storagePercent = (STORAGE_USED_GB / STORAGE_TOTAL_GB) * 100
 
@@ -329,13 +336,13 @@ function AddRecordModal({ onClose }: { onClose: () => void }) {
         {mode === 'upload' && (
           <div>
             <div className="ch-record-cloud-notice" role="status">
-              Add your health records, including reports and scans. Files selected here stay in this browser session and will not be uploaded or saved.
+              Add reports and scans for this dashboard session. The original files will appear in each record’s Original report tab.
             </div>
             {/* Drag/drop zone */}
             <div
               onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
               onDragLeave={() => setDragging(false)}
-              onDrop={(e) => { e.preventDefault(); setDragging(false); const files = Array.from(e.dataTransfer.files); setSelectedFiles(prev => [...prev, ...files]); }}
+              onDrop={(e) => { e.preventDefault(); setDragging(false); selectFiles(Array.from(e.dataTransfer.files)); }}
               onClick={() => fileRef.current?.click()}
               style={{
                 border: `2px dashed ${dragging ? 'var(--navy)' : 'var(--ch-border)'}`,
@@ -360,7 +367,7 @@ function AddRecordModal({ onClose }: { onClose: () => void }) {
               </p>
               <p style={{ fontSize: 13, color: 'var(--text-sec)' }}>PDF, JPG, PNG — up to 20 MB per file</p>
               <input ref={fileRef} type="file" multiple accept=".pdf,.jpg,.jpeg,.png" style={{ display: 'none' }}
-                onChange={(e) => { if (e.target.files) setSelectedFiles(prev => [...prev, ...Array.from(e.target.files!)]) }} />
+                onChange={(e) => { if (e.target.files) selectFiles(Array.from(e.target.files)); e.target.value = '' }} />
             </div>
 
             {/* Selected files list */}
@@ -414,7 +421,7 @@ function AddRecordModal({ onClose }: { onClose: () => void }) {
               <button className="ch-btn ch-btn-secondary" onClick={onClose}>Cancel</button>
               <button className="ch-btn ch-btn-primary"
                 disabled={selectedFiles.length === 0}
-                onClick={() => { if (selectedFiles.length > 0) setUploadNotice('No files were uploaded. Connect secure cloud storage before adding real health records.') }}>
+                onClick={() => { if (selectedFiles.length > 0) onAddFiles(selectedFiles) }}>
                 {selectedFiles.length > 0 ? `Save ${selectedFiles.length} file${selectedFiles.length !== 1 ? 's' : ''}` : 'Select files first'}
               </button>
             </div>
@@ -463,6 +470,8 @@ export default function RecordsPage({
   searchQuery = '',
   onClearSearch,
   recordOverrides,
+  uploadedRecords = [],
+  onAddFiles,
 }: RecordsPageProps) {
   const [showModal, setShowModal] = useState(false)
 
@@ -478,7 +487,7 @@ export default function RecordsPage({
   const matchesRecord = (r: AnyRecordEntry) =>
     matchesTokens(`${r.hospital} ${r.doctor} ${r.reason} ${r.date} ${r.category}`, searchQuery)
 
-  const sorted = RECORDS.map((record) => ({ ...record, ...recordOverrides?.[record.id] }))
+  const sorted = [...uploadedRecords, ...RECORDS].map((record) => ({ ...record, ...recordOverrides?.[record.id] }))
     .filter(matchesRecord)
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
 
@@ -599,7 +608,7 @@ export default function RecordsPage({
       </div>
 
       {/* Add Record Modal */}
-      {showModal && <AddRecordModal onClose={() => setShowModal(false)} />}
+      {showModal && <AddRecordModal onClose={() => setShowModal(false)} onAddFiles={files => { onAddFiles?.(files); setShowModal(false) }} />}
     </>
   )
 }

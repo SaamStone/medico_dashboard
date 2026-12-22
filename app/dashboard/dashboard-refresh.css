@@ -442,6 +442,80 @@
 .ch-record-text-report pre { max-height: 260px; margin: 0; padding: 16px; overflow: auto; border: 1px solid rgba(16,28,30,.07); border-radius: 10px; background: #f7f9f8; color: #4d5c5d; font-family: var(--ch-font); font-size: 11px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ch-record-json-preview { margin-top: 12px !important; color: #526260 !important; }
 .ch-record-not-connected-tag { display: inline-flex; padding: 6px 9px; border-radius: 999px; background: #eaf0ed; color: #57706b; font-size: 10px; font-weight: 600; }
+.ch-summary-head { margin-bottom: 16px; }
+.ch-clinical-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.ch-clinical-card { min-width: 0; padding: 16px; border: 1px solid #dce6e2; border-radius: 14px; background: #fbfcfb; }
+.ch-clinical-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.ch-clinical-icon { display: inline-grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border-radius: 10px; background: #e1eeea; color: #285b51; }
+.ch-clinical-card h4 { margin: 0; color: var(--text-primary); font-size: 15px; font-weight: 650; }
+.ch-clinical-note { color: var(--text-sec); font-size: 12px; line-height: 1.5; }
+.ch-clinical-card ul { margin: 0; padding: 0; list-style: none; }
+.ch-clinical-card li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid #e2e9e5; color: var(--text-primary); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.ch-clinical-card li small { flex-shrink: 0; color: var(--text-sec); font-size: 10px; }
+.ch-clinical-expand { padding: 5px 0; border: 0; background: transparent; color: var(--navy); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.ch-clinical-expand:hover { text-decoration: underline; }
+.ch-clinical-empty-state { padding: 22px; border: 1px dashed #d5e0da; border-radius: 12px; color: var(--text-sec); font-size: 13px; }
+.ch-medication-card { grid-column: 1 / -1; }
+.ch-medication-count { margin-left: auto; padding: 3px 9px; border-radius: 20px; background: #e1eeea; color: #285b51; font-size: 11px; font-weight: 700; }
+.ch-medication-card .ch-medication-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ch-medication-card .ch-medication-list > li { display: block; min-width: 0; padding: 14px; border: 1px solid #dce6e2; border-radius: 11px; background: #fff; }
+.ch-medication-row-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ch-medication-row-head strong { color: var(--text-primary); font-size: 13px; }
+.ch-medication-directions { margin: 8px 0 10px; color: var(--text-primary); font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ch-medication-timing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: #e8f2ed; color: #285b51; font-size: 12px; }
+.ch-medication-timing strong { font-size: 14px; }
+.ch-medication-unclear, .ch-medication-hint { color: var(--text-sec); font-size: 11px; line-height: 1.45; }
+.ch-medication-hint { margin: 7px 0 0; }
+.ch-medication-card .ch-medication-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); gap: 12px; }
+.ch-medication-row-head { align-items: flex-start; padding-bottom: 11px; border-bottom: 1px solid #e1e9e4; }
+.ch-medication-row-head strong { color: var(--text-primary); font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.ch-medication-row-head small { padding: 3px 6px; border-radius: 5px; background: #eef3f0; white-space: nowrap; }
+.ch-medication-fields { display: grid; gap: 0; margin: 10px 0 0; }
+.ch-medication-fields > div { display: grid; grid-template-columns: minmax(74px, .65fr) minmax(0, 1.35fr); align-items: baseline; gap: 10px; padding: 7px 0; }
+.ch-medication-fields dt { color: var(--text-sec); font-size: 12px; }
+.ch-medication-fields dd { margin: 0; color: var(--text-primary); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.ch-medication-fields .is-timing { margin: 4px 0; padding: 9px 10px; border-radius: 8px; background: #e8f2ed; }
+.ch-medication-fields .is-timing dt, .ch-medication-fields .is-timing dd { color: #285b51; }
+.ch-medication-source { margin-top: 10px; padding-top: 9px; border-top: 1px solid #e1e9e4; }
+.ch-medication-source summary { color: var(--text-sec); font-size: 11px; cursor: pointer; }
+.ch-medication-source p { margin: 7px 0 0; color: var(--text-sec); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ch-original-pane { min-width: 0; padding: 16px; border: 1px solid #dce6e2; border-radius: 14px; background: #f4f7f5; }
+.ch-original-pane-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.ch-original-pane-head h3 { margin: 0; color: var(--text-primary); font-size: 16px; }
+.ch-original-sample, .ch-original-unavailable { padding: 16px; border: 1px solid #dce6e2; border-radius: 10px; background: #fff; }
+.ch-original-sample span, .ch-original-unavailable small { color: var(--text-sec); font-size: 11px; }
+.ch-original-sample h4 { margin: 12px 0; font-size: 15px; }
+.ch-original-sample p { margin: 0; color: var(--text-primary); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ch-original-sample-lines p + p { margin-top: 8px; }
+.ch-original-unavailable { color: var(--text-sec); font-size: 13px; }
+.ch-original-unavailable p { margin: 8px 0 4px; font-weight: 600; }
+.ch-original-frame, .ch-original-image { display: block; width: 100%; border: 0; border-radius: 8px; background: white; }
+.ch-original-frame { height: min(65vh, 650px); }
+.ch-original-image { height: auto; }
+.ch-medication-card .ch-medication-rows { margin: 0; padding: 0; list-style: none; }
+.ch-medication-table-head, .ch-medication-card .ch-medication-rows > li { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, .8fr); gap: 10px; }
+.ch-medication-table-head { padding: 8px 0; color: var(--text-sec); font-size: 11px; font-weight: 600; }
+.ch-medication-card .ch-medication-rows > li { align-items: baseline; padding: 11px 0; border-top: 1px solid #dce6e2; font-size: 13px; }
+.ch-medication-row-name, .ch-medication-row-value { min-width: 0; overflow-wrap: anywhere; }
+.ch-medication-row-name strong { color: var(--text-primary); font-weight: 650; }
+.ch-medication-row-value span { color: var(--text-primary); }
+.ch-medication-row-value small { display: none; }
+.ch-medication-rows .ch-medication-source { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ch-medication-row-name summary { color: var(--text-primary); font-size: 13px; cursor: pointer; overflow-wrap: anywhere; }
+.ch-medication-row-name summary::marker { color: #779189; font-size: 10px; }
+.ch-original-upload { position: relative; display: inline-flex; margin-top: 12px; overflow: hidden; cursor: pointer; }
+.ch-original-upload input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.ch-original-upload:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
+.ch-lab-card .ch-lab-rows > li { align-items: baseline; }
+.ch-lab-rows strong { color: var(--text-primary); text-align: right; }
+@media (max-width: 520px) {
+  .ch-medication-table-head { display: none; }
+  .ch-medication-card .ch-medication-rows > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .ch-medication-row-name { grid-column: 1 / -1; }
+  .ch-medication-row-value small { display: block; color: var(--text-sec); font-size: 10px; }
+}
+.ch-clinical-note { margin: 14px 0; }
+@media (max-width: 640px) { .ch-clinical-grid { grid-template-columns: 1fr; } }
 .ch-record-processing-card > div:first-child { margin-bottom: 18px; }
 .ch-record-processing-card ol { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 0; margin: 0; padding: 0; list-style: none; }
 .ch-record-processing-card li { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 14px 17px; border-left: 1px solid rgba(16,28,30,.09); }

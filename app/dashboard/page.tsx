@@ -17,6 +17,7 @@ import PaymentGatewayPage from '@/components/dashboard/PaymentGatewayPage'
 import type { CheckoutSelection, PaymentMethod } from '@/components/dashboard/PaymentGatewayPage'
 import DoctorProfilePage from '@/components/dashboard/DoctorProfilePage'
 import BookOPPage from '@/components/dashboard/BookOPPage'
+import IssueReportPage from '@/components/dashboard/IssueReportPage'
 import { RecordWorkspace, ShareRecordDialog, type RecordWorkspaceItem } from '@/components/dashboard/RecordWorkspace'
 import type { SectionSearchItem } from '@/components/dashboard/searchIndex'
 import {
@@ -31,7 +32,7 @@ import {
 } from '@/components/dashboard/data'
 import type { BannerSlide, Plan, OPBooking } from '@/components/dashboard/data'
 
-type Page = 'Records' | 'Doctors' | 'Book OP' | 'AI' | 'Family' | 'family-records' | 'record-detail' | 'History' | 'profile' | 'plans' | 'payment' | 'doctor-profile'
+type Page = 'Records' | 'Doctors' | 'Book OP' | 'AI' | 'Family' | 'family-records' | 'record-detail' | 'History' | 'profile' | 'plans' | 'payment' | 'doctor-profile' | 'support'
 
 export default function DashboardPage() {
   const [activePage, setActivePage]         = useState<Page>('Records')
@@ -51,6 +52,7 @@ export default function DashboardPage() {
   })
   const [savedDoctorIds, setSavedDoctorIds] = useState<string[]>([])
   const [recordOverrides, setRecordOverrides] = useState<Record<string, Partial<RecordWorkspaceItem>>>({})
+  const [uploadedRecords, setUploadedRecords] = useState<RecordWorkspaceItem[]>([])
 
   // Record workspace and secure-share dialog state
   const [viewingRecord, setViewingRecord] = useState<RecordWorkspaceItem | null>(null)
@@ -130,7 +132,7 @@ export default function DashboardPage() {
 
   // Open a dedicated record page and remember the page to return to.
   const viewRecord = useCallback((recordId: string) => {
-    const rec = [...RECORDS, ...FAMILY_RECORDS, ...PRESCRIPTIONS].find(r => r.id === recordId)
+    const rec = [...uploadedRecords, ...RECORDS, ...FAMILY_RECORDS, ...PRESCRIPTIONS].find(r => r.id === recordId)
     if (rec) {
       setRecordReturnPage(activePage)
       setViewingRecord({ ...rec, ...recordOverrides[recordId] })
@@ -138,7 +140,7 @@ export default function DashboardPage() {
       document.querySelector('.ch-content-area')?.scrollTo({ top: 0 })
       window.scrollTo({ top: 0 })
     }
-  }, [activePage, recordOverrides])
+  }, [activePage, recordOverrides, uploadedRecords])
 
   const backFromRecord = useCallback(() => {
     setViewingRecord(null)
@@ -184,9 +186,9 @@ export default function DashboardPage() {
 
   // Open the share configuration. A real link is created only after secure cloud storage is connected.
   const shareRecord = useCallback((recordId: string) => {
-    const rec = [...RECORDS, ...FAMILY_RECORDS, ...PRESCRIPTIONS].find(r => r.id === recordId)
+    const rec = [...uploadedRecords, ...RECORDS, ...FAMILY_RECORDS, ...PRESCRIPTIONS].find(r => r.id === recordId)
     if (rec) setSharingRecord({ ...rec, ...recordOverrides[recordId] })
-  }, [recordOverrides])
+  }, [recordOverrides, uploadedRecords])
 
   const toggleSavedDoctor = useCallback((doctorId: string) => {
     setSavedDoctorIds((current) => current.includes(doctorId)
@@ -197,6 +199,24 @@ export default function DashboardPage() {
   const updateRecord = useCallback((record: RecordWorkspaceItem) => {
     setRecordOverrides((current) => ({ ...current, [record.id]: record }))
     setViewingRecord(record)
+  }, [])
+
+  const addUploadedFiles = useCallback((files: File[]) => {
+    const added: RecordWorkspaceItem[] = files.map((file) => {
+      const name = file.name.replace(/\.[^.]+$/, '')
+      return {
+        id: `upload-${crypto.randomUUID()}`,
+        category: /lab|blood|test|glucose/i.test(name) ? 'lab' : 'hospital',
+        reason: name || file.name,
+        hospital: 'Uploaded report',
+        date: new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date()),
+        files: 1,
+        originalReportUrl: URL.createObjectURL(file),
+        originalReportType: file.type === 'application/pdf' ? 'pdf' : 'image',
+        originalReportName: file.name,
+      }
+    })
+    setUploadedRecords(current => [...added, ...current])
   }, [])
 
   // "Add record" button shown in TopHeader only on Records page
@@ -243,6 +263,8 @@ export default function DashboardPage() {
               searchQuery={sectionSearch}
               onClearSearch={() => setSectionSearch('')}
               recordOverrides={recordOverrides}
+              uploadedRecords={uploadedRecords}
+              onAddFiles={addUploadedFiles}
             />
           )}
           {activePage === 'family-records' && familyRecordsMember && (
@@ -316,6 +338,7 @@ export default function DashboardPage() {
             />
           )}
           {activePage === 'profile'       && <ProfilePage plan={CURRENT_PLAN} onNavigate={navigate} />}
+          {activePage === 'support' && <IssueReportPage />}
           {activePage === 'plans'         && (
             <PlansPage
               currentPlan={CURRENT_PLAN}

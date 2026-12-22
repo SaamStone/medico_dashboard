@@ -14,11 +14,217 @@ export interface RecordWorkspaceItem {
   needsReview?: boolean
   demoRecord?: boolean
   personName?: string
+  ocrText?: string
+  originalReportUrl?: string
+  originalReportType?: 'pdf' | 'image'
+  originalReportName?: string
 }
 
 export type RecordEditableFields = Pick<RecordWorkspaceItem, 'reason' | 'hospital' | 'date' | 'time' | 'doctor' | 'personName'>
 
-type ReportKind = 'original' | 'ocr' | 'extracted'
+
+const clinicalSections = [
+  { key: 'findings', title: 'Key findings', pattern: /^(?:important (?:details|findings)|clinical findings|findings|diagnos(?:is|es)|impression|observations?|results?|assessment|symptoms?)$/i },
+  { key: 'treatment', title: 'Treatment details', pattern: /^(?:treatment(?: details| plan)?|care plan|procedures?|plan|management)$/i },
+  { key: 'medications', title: 'Medicines prescribed', pattern: /^(?:medications?(?: prescribed)?|medicines?(?: prescribed)?|prescriptions?|rx)$/i },
+  { key: 'specialists', title: 'Specialist consultations', pattern: /^(?:specialists?(?: needed| to consult)?|referrals?|refer to|consultations?|consult)$/i },
+  { key: 'tests', title: 'Tests & measurements', pattern: /^(?:lab(?:oratory)? results?|test results?|investigations?|vitals?|vital signs|measurements?|blood tests?|test values?)$/i },
+  { key: 'followup', title: 'Follow-up & instructions', pattern: /^(?:follow[ -]?up(?: instructions)?|next visit|instructions?|advice|recommendations?|discharge instructions?)$/i },
+  { key: 'other', title: 'Other report details', pattern: /^(?:notes?|clinical history|history|reason for visit|complaints?|examination)$/i },
+] as const
+
+type ClinicalKey = typeof clinicalSections[number]['key']
+type ClinicalEntry = { text: string; line: number }
+
+// Group only wording present in the source. Unrecognized text stays in the
+// additional-details group so it can be reviewed without clinical inference.
+function extractClinicalSections(source: string) {
+  const result: Record<ClinicalKey, ClinicalEntry[]> = {
+    findings: [], treatment: [], medications: [], specialists: [], tests: [], followup: [], other: [],
+  }
+  let current: ClinicalKey = 'other'
+  const seen = new Set<string>()
+  source.split(/\r?\n/).forEach((raw, index) => {
+    const line = raw.trim().replace(/^(?:[•*]|\d+[.)])\s*/, '')
+    if (!line) { if (current !== 'medications') current = 'other'; return }
+    const parts = line.match(/^([^:–—]{1,55})\s*[:–—]\s*(.*)$/)
+    const heading = (parts?.[1] || line).trim()
+    const section = clinicalSections.find(item => item.pattern.test(heading))
+    if (section) {
+      current = section.key
+      const value = parts?.[2]?.trim()
+      if (value) add(current, value, index + 1)
+      return
+    }
+    // Keep separately printed dose and timing lines with the preceding medicine.
+    if (current === 'medications' && result.medications.length && /^(?:(?:dose|dosage|strength|route|frequency|timing|schedule|duration|directions|instructions|sig)\s*[:–—]|\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?\s*[-–—]\s*\d+)/i.test(line)) {
+      result.medications[result.medications.length - 1].text += '\n' + line
+      return
+    }
+    // A medicine row can contain labeled fields after a pipe. Its colon
+    // belongs to the field, not to a new report section.
+    if (current === 'medications' && /^[^|]+\|\s*(?:dose|dosage|strength|route|frequency|timing|schedule|duration|directions|instructions|sig)\s*:/i.test(line)) {
+      add('medications', line, index + 1)
+      return
+    }
+    // Skip administrative identifiers and page furniture.
+    if (/^(?:patient(?: name| id)?|name|age|sex|gender|dob|date(?: of birth)?|hospital|clinic|doctor|dr\.?|provider|report id|page)\s*[:–—]/i.test(line) || /^page\s+\d+(?:\s+of\s+\d+)?$/i.test(line)) {
+      current = 'other'
+      return
+    }
+    // Lab rows often have their own labels, such as “Glucose: 92 mg/dL”.
+    // Keep them in the results section instead of treating each label as a heading.
+    if (current === 'tests' || /^(?:fasting (?:blood |plasma )?(?:glucose|sugar)|(?:blood |plasma )?glucose|blood sugar|hba1c|hemoglobin|haemoglobin|creatinine|cholesterol|triglycerides|platelets|wbc|rbc)\b/i.test(line)) {
+      add('tests', line, index + 1)
+      return
+    }
+    if (parts) current = 'other'
+    add(current, line, index + 1)
+  })
+  function add(key: ClinicalKey, text: string, line: number) {
+    const identity = key + ':' + text.toLowerCase().replace(/\s+/g, ' ')
+    if (key === 'medications' || !seen.has(identity)) {
+      seen.add(identity)
+      result[key].push({ text, line })
+    }
+  }
+  return result
+}
+
+// Display only timing explicitly present in the source. Numeric schedules are
+// kept verbatim because their time slots can vary between prescriptions.
+function reportedMedicationTiming(text: string) {
+  const numeric = text.match(/\b\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?(?:\s*[-–—]\s*\d+(?:\.\d+)?)?\b/)
+  if (numeric) return { value: numeric[0], numeric: true }
+  const written = text.match(/\b(?:once|twice|three times|four times)\s+(?:a day|per day|daily)\b|\bevery\s+\d+\s*(?:hours?|hrs?)\b|\b(?:morning|afternoon|evening|night|bedtime)(?:\s*(?:and|&)\s*(?:morning|afternoon|evening|night|bedtime))?\b|\b(?:once|twice|three times|four times)\s+daily\b/i)
+  return written ? { value: written[0], numeric: false } : null
+}
+
+type MedicationField = { label: string; value: string }
+
+function describeMedication(entry: ClinicalEntry) {
+  const segments = entry.text.split(/[|\n]/).map(part => part.trim()).filter(Boolean)
+  const first = segments[0] || ''
+  const name = first.replace(/^(?:medicine|medication|drug|name)\s*:\s*/i, '')
+  const fields: MedicationField[] = []
+  const fieldNames: Record<string, string> = {
+    strength: 'Strength', dose: 'Dose', dosage: 'Dose', timing: 'Timing',
+    schedule: 'Timing', frequency: 'Frequency', duration: 'Duration',
+    route: 'Route', directions: 'Directions', instructions: 'Instructions', sig: 'Directions',
+  }
+  for (const segment of segments.slice(1)) {
+    const match = segment.match(/^([a-z]+)\s*:\s*(.+)$/i)
+    const label = match && fieldNames[match[1].toLowerCase()]
+    fields.push(label && match ? { label, value: match[2].trim() } : { label: 'Directions', value: segment })
+  }
+  if (!fields.some(field => field.label === 'Strength')) {
+    const strength = name.match(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|IU)\s+(?:tablets?|capsules?|pills?)\b/i)
+    if (strength) fields.unshift({ label: 'Strength', value: strength[0] })
+  }
+  const timing = reportedMedicationTiming(entry.text)
+  if (timing && !fields.some(field => field.label === 'Timing' || field.label === 'Frequency')) {
+    fields.push({ label: 'Recorded timing', value: timing.value })
+  }
+  return { name: name.length <= 100 ? name : '', fields, timing }
+}
+
+function MedicationSummaryCard({ entries }: { entries: ClinicalEntry[] }) {
+  return (
+    <article className="ch-clinical-card ch-medication-card">
+      <div className="ch-clinical-card-head">
+        <span className="ch-clinical-icon" aria-hidden="true">Rx</span>
+        <h4>Medicines prescribed</h4>
+        <span className="ch-medication-count">{entries.length}</span>
+      </div>
+      <div className="ch-medication-table-head" aria-hidden="true"><span>Medicine</span><span>Timing</span><span>Duration</span></div>
+      <ol className="ch-medication-rows">
+        {entries.map((entry, index) => {
+          const medicine = describeMedication(entry)
+          const timing = medicine.fields.find(field => field.label === 'Timing' || field.label === 'Recorded timing' || field.label === 'Frequency')?.value
+          const duration = medicine.fields.find(field => field.label === 'Duration')?.value
+          return (
+            <li key={entry.line + '-' + index}>
+              <details className="ch-medication-source ch-medication-row-name">
+                <summary><strong>{medicine.name || 'Medicine ' + (index + 1)}</strong></summary>
+                <p>{entry.text}</p>
+                {medicine.timing?.numeric && <p>Confirm schedule slots with the prescriber if the report does not define them.</p>}
+              </details>
+              <div className="ch-medication-row-value"><small>Timing</small><span>{timing || 'Not recorded'}</span></div>
+              <div className="ch-medication-row-value"><small>Duration</small><span>{duration || 'Not recorded'}</span></div>
+            </li>
+          )
+        })}
+      </ol>
+      {entries.some(entry => reportedMedicationTiming(entry.text)?.numeric) && <p className="ch-medication-hint">Schedule codes are shown as written. Confirm undefined slots with the prescriber.</p>}
+    </article>
+  )
+}
+
+function LabResultsCard({ entries }: { entries: ClinicalEntry[] }) {
+  return (
+    <article className="ch-clinical-card ch-lab-card">
+      <div className="ch-clinical-card-head">
+        <span className="ch-clinical-icon" aria-hidden="true">Lab</span>
+        <h4>Lab results &amp; measurements</h4>
+        <span className="ch-medication-count">{entries.length}</span>
+      </div>
+      <ul className="ch-lab-rows">
+        {entries.map((entry, index) => {
+          const parts = entry.text.match(/^([^:]{1,55}):\s*(.+)$/)
+          return <li key={entry.line + '-' + index}>
+            <span>{parts ? parts[1] : entry.text}</span>
+            {parts && <strong>{parts[2]}</strong>}
+          </li>
+        })}
+      </ul>
+    </article>
+  )
+}
+
+function OriginalReportPane({ record, onUpdate }: { record: RecordWorkspaceItem; onUpdate: (record: RecordWorkspaceItem) => void }) {
+  return (
+    <aside className="ch-original-pane" aria-label="Original report">
+      <div className="ch-original-pane-head">
+        <div><p className="ch-record-section-kicker">Reference</p><h3>Original report</h3></div>
+        {record.originalReportUrl && <a className="ch-btn ch-btn-secondary ch-btn-sm" href={record.originalReportUrl} download={record.originalReportName || true} target="_blank" rel="noreferrer">Download original</a>}
+      </div>
+      {record.originalReportUrl ? (
+        record.originalReportType === 'image'
+          ? <img className="ch-original-image" src={record.originalReportUrl} alt="Original medical report" />
+          : <iframe className="ch-original-frame" src={record.originalReportUrl} title="Original medical report" />
+      ) : <div className="ch-original-unavailable"><FileGlyph size={22}/><p>Original file unavailable</p><small>Add the original report file to preview it here.</small>
+        <label className="ch-btn ch-btn-secondary ch-btn-sm ch-original-upload">Choose report file
+          <input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" onChange={event => {
+            const file = event.currentTarget.files?.[0]
+            if (!file || !(file.type === 'application/pdf' || ['image/png', 'image/jpeg', 'image/webp'].includes(file.type))) return
+            onUpdate({ ...record, originalReportUrl: URL.createObjectURL(file), originalReportType: file.type === 'application/pdf' ? 'pdf' : 'image', originalReportName: file.name })
+          }}/>
+        </label>
+      </div>}
+    </aside>
+  )
+}
+
+function ClinicalSummaryCard({ title, sectionKey, entries }: { title: string; sectionKey: ClinicalKey; entries: ClinicalEntry[] }) {
+  const [expanded, setExpanded] = useState(false)
+  if (sectionKey === 'medications') return <MedicationSummaryCard entries={entries} />
+  if (sectionKey === 'tests') return <LabResultsCard entries={entries} />
+  const visible = expanded ? entries : entries.slice(0, 4)
+  return (
+    <article className="ch-clinical-card">
+      <div className="ch-clinical-card-head">
+        <span className="ch-clinical-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d={sectionKey === 'specialists' ? 'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M18 8v6m-3-3h6' : 'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7'} />
+          </svg>
+        </span>
+        <h4>{title}</h4>
+      </div>
+      <ul>{visible.map(entry => <li key={entry.line}><span>{entry.text}</span><small title="Line in report text">L{entry.line}</small></li>)}</ul>
+      {entries.length > 4 && <button type="button" className="ch-clinical-expand" onClick={() => setExpanded(!expanded)}>{expanded ? 'Show less' : 'Show all ' + entries.length + ' details'}</button>}
+    </article>
+  )
+}
 
 function FileGlyph({ size = 16 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>
@@ -47,19 +253,10 @@ export function RecordWorkspace({
   onUpdate: (record: RecordWorkspaceItem) => void
   backLabel?: string
 }) {
-  const [activeReport, setActiveReport] = useState<ReportKind>('original')
   const [editing, setEditing] = useState(false)
+  const [activeReport, setActiveReport] = useState<'extracted' | 'original'>('extracted')
   const demo = !!record.demoRecord
-
-  const reportText = useMemo(() => [
-    `Chraka AI — OCR report preview`,
-    `Status: ${demo ? 'Demo record; no source file is attached' : 'OCR service is not connected'}`,
-    `Record: ${record.reason}`,
-    `Provider: ${record.hospital}`,
-    `Date: ${record.date}`,
-    '',
-    `No OCR text is available yet. Upload and securely store the original report, then connect an OCR service to generate a transcript.`,
-  ].join('\n'), [demo, record.date, record.hospital, record.reason])
+  const clinicalData = useMemo(() => extractClinicalSections(record.ocrText || ''), [record.ocrText])
 
   const extractedJson = useMemo(() => JSON.stringify({
     record: {
@@ -70,13 +267,12 @@ export function RecordWorkspace({
       clinician: record.doctor || null,
     },
     extraction: {
-      status: demo ? 'demo-no-source-file' : 'ocr-not-connected',
-      fields: [],
-      note: 'No clinical values have been extracted. Connect cloud storage and OCR before relying on this export.',
+      status: record.ocrText ? 'review-required' : 'no-ocr-text',
+      fields: clinicalData,
+      note: 'Grouped from report text for review. Verify wording against the original report.',
     },
-  }, null, 2), [demo, record.category, record.date, record.doctor, record.hospital, record.reason])
+  }, null, 2), [clinicalData, record.ocrText, record.category, record.date, record.doctor, record.hospital, record.reason])
 
-  const downloadOcr = () => saveTextFile(`${record.id}-ocr-preview.txt`, reportText)
   const downloadExtracted = () => saveTextFile(`${record.id}-extracted-data.json`, extractedJson, 'application/json')
 
   return (
@@ -120,59 +316,40 @@ export function RecordWorkspace({
         <div className="ch-record-report-topline">
           <div>
             <p className="ch-record-section-kicker">Record reports</p>
-            <h2>Original, OCR and extracted data</h2>
+            <h2>Extracted data and original report</h2>
           </div>
           <span className="ch-record-file-count"><FileGlyph size={14}/>{record.files} {record.files === 1 ? 'file' : 'files'} listed</span>
         </div>
 
-        <div className="ch-record-report-tabs" role="tablist" aria-label="Choose a report view">
-          {([
-            ['original', 'Original report'],
-            ['ocr', 'OCR transcript'],
-            ['extracted', 'Extracted data'],
-          ] as const).map(([key, label]) => (
-            <button key={key} id={`report-tab-${key}`} role="tab" aria-selected={activeReport === key} aria-controls="record-report-panel" className={`ch-record-report-tab${activeReport === key ? ' is-active' : ''}`} onClick={() => setActiveReport(key)}>
-              {label}
-            </button>
+        <div className="ch-record-report-tabs" role="tablist" aria-label="Report views">
+          {([['extracted', 'Extracted data'], ['original', 'Original report']] as const).map(([key, label]) => (
+            <button key={key} id={'report-tab-' + key} type="button" role="tab" aria-selected={activeReport === key} aria-controls="report-view-panel" tabIndex={activeReport === key ? 0 : -1}
+              className={'ch-record-report-tab' + (activeReport === key ? ' is-active' : '')}
+              onClick={() => setActiveReport(key)}
+              onKeyDown={event => {
+                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return
+                event.preventDefault()
+                const next = event.key === 'Home' ? 'extracted' : event.key === 'End' ? 'original' : key === 'extracted' ? 'original' : 'extracted'
+                setActiveReport(next)
+                document.getElementById('report-tab-' + next)?.focus()
+              }}>{label}</button>
           ))}
         </div>
-
-        <div id="record-report-panel" role="tabpanel" aria-labelledby={`report-tab-${activeReport}`} className="ch-record-report-panel">
-          {activeReport === 'original' && (
-            <div className="ch-record-report-empty">
-              <div className="ch-record-empty-icon"><FileGlyph size={23}/></div>
-              <h3>{demo ? 'No original report is attached' : 'Original file is not available here'}</h3>
-              <p>{demo ? 'This sample record has no uploaded document to preview or download.' : 'The original report will appear once a private cloud storage provider is connected.'}</p>
-              <button className="ch-btn ch-btn-secondary" disabled title="Original file is not attached">
-                <FileGlyph size={14}/> Download original
-              </button>
+        <div id="report-view-panel" role="tabpanel" aria-labelledby={'report-tab-' + activeReport} className="ch-record-report-panel">
+          {activeReport === 'extracted' ? <div className="ch-record-text-report">
+            <div className="ch-record-report-inline-head ch-summary-head">
+              <div><h3>Extracted data</h3><span>{demo ? 'Fictional sample data' : 'From the report text'}</span></div>
+              <button className="ch-btn ch-btn-secondary ch-btn-sm" onClick={downloadExtracted} disabled={!record.ocrText}>Download data</button>
             </div>
-          )}
-          {activeReport === 'ocr' && (
-            <div className="ch-record-text-report">
-              <div className="ch-record-report-inline-head">
-                <div><h3>OCR transcript</h3><span>Source-linked text from the original document</span></div>
-                <button className="ch-btn ch-btn-secondary ch-btn-sm" onClick={downloadOcr}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>Download OCR report</button>
+            {record.ocrText && Object.values(clinicalData).some(entries => entries.length > 0) ? (
+              <div className="ch-clinical-grid">
+                {clinicalSections.filter(section => clinicalData[section.key].length > 0).map(section => (
+                  <ClinicalSummaryCard key={section.key} title={section.title} sectionKey={section.key} entries={clinicalData[section.key]} />
+                ))}
               </div>
-              <div className="ch-record-report-notice"><strong>Preview export only</strong><span>No document is attached, so no OCR has been performed. This downloadable note contains record metadata and the current processing status.</span></div>
-              <pre>{reportText}</pre>
-            </div>
-          )}
-          {activeReport === 'extracted' && (
-            <div className="ch-record-text-report">
-              <div className="ch-record-report-inline-head">
-                <div><h3>Extracted data</h3><span>Structured values parsed from this report</span></div>
-                <button className="ch-btn ch-btn-secondary ch-btn-sm" onClick={downloadExtracted}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>Download extracted data</button>
-              </div>
-              <div className="ch-record-extraction-state">
-                <div className="ch-record-empty-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16M4 10h16M4 15h10M4 20h7"/><circle cx="18" cy="17" r="3"/><path d="m20.2 19.2 1.3 1.3"/></svg></div>
-                <h3>No clinical values extracted yet</h3>
-                <p>After a source report is uploaded, Chraka AI can show detected values with their page and text source for review.</p>
-                <span className="ch-record-not-connected-tag">OCR service not connected</span>
-              </div>
-              <pre className="ch-record-json-preview">{extractedJson}</pre>
-            </div>
-          )}
+            ) : <div className="ch-clinical-empty-state">No report details available to summarize yet.</div>}
+            <p className="ch-clinical-note">Check the summary against the original report.</p>
+          </div> : <OriginalReportPane record={record} onUpdate={onUpdate} />}
         </div>
       </section>
 
@@ -180,8 +357,7 @@ export function RecordWorkspace({
         <div><span className="ch-record-section-kicker">Processing</span><h2>How these reports become available</h2></div>
         <ol>
           <li className="is-current"><span>01</span><div><strong>Original report</strong><small>{demo ? 'No source file attached' : 'Waiting for secure cloud storage'}</small></div></li>
-          <li><span>02</span><div><strong>OCR transcript</strong><small>Waiting for an OCR service</small></div></li>
-          <li><span>03</span><div><strong>Extracted data</strong><small>Values will need user review</small></div></li>
+          <li><span>02</span><div><strong>Extracted data</strong><small>Values will need user review</small></div></li>
         </ol>
       </section>
       {editing && <EditRecordDialog record={record} onClose={() => setEditing(false)} onSave={(updated) => { onUpdate(updated); setEditing(false) }} />}
@@ -301,7 +477,6 @@ export function ShareRecordDialog({ record, onClose }: { record: RecordWorkspace
         <div className="ch-share-includes">
           <span className="ch-share-control-label">Shared with the link</span>
           <label><input type="checkbox" defaultChecked/> Original report</label>
-          <label><input type="checkbox" defaultChecked/> OCR transcript</label>
           <label><input type="checkbox" defaultChecked/> Extracted data</label>
         </div>
 

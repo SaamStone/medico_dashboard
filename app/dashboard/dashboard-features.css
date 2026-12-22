@@ -78,3 +78,23 @@
   .ch-record-edit-actions { flex-direction: column-reverse; }
   .ch-record-edit-actions .ch-btn { width: 100%; justify-content: center; }
 }
+.ch-issue-page { max-width: 860px; }
+.ch-issue-card { padding: 28px; }
+.ch-issue-form, .ch-issue-form label, .ch-issue-list { display: flex; flex-direction: column; gap: 12px; }
+.ch-issue-form { gap: 22px; }
+.ch-issue-form label { font-size: 14px; font-weight: 600; color: var(--navy); gap: 8px; }
+.ch-issue-card h2 { color: var(--navy); font-size: 21px; font-weight: 600; margin: 0; }
+.ch-issue-card p, .ch-issue-note, .ch-issue-optional { color: var(--text-sec); font-size: 14px; line-height: 1.55; }
+.ch-issue-card .ch-input { width: 100%; }
+.ch-issue-card textarea { height: auto; min-height: 140px; padding: 12px; resize: vertical; }
+.ch-issue-form .ch-btn, .ch-issue-success .ch-btn { align-self: flex-start; }
+.ch-issue-optional { font-size: 12px; font-weight: 400; }
+.ch-issue-note { margin: 0 0 16px; }
+.ch-issue-error { color: #a52d28 !important; }
+.ch-issue-success { display: flex; flex-direction: column; gap: 12px; }
+.ch-founder-reports { min-height: 100vh; background: var(--bg-surface); padding: 24px; }
+.ch-founder-reports .ch-issue-page { margin: 0 auto; }
+.ch-issue-report-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.ch-issue-report-heading time { color: var(--text-sec); font-size: 12px; }
+.ch-issue-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ch-issue-image { max-width: 100%; max-height: 360px; object-fit: contain; border-radius: 12px; }
