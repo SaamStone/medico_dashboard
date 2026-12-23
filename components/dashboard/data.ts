@@ -1,5 +1,6 @@
 // ─── CHRAKA AI — SAMPLE DATA ─────────────────────────────────────────────────
 // All data is fictional. No real patient data.
+import type { RecordWorkspaceItem } from './RecordWorkspace'
 
 export type Plan = 'basic' | 'care' | 'family-care'
 
@@ -148,16 +149,49 @@ export const PENDING_MEMBERS = [
   { name: 'Arjun Ravi', relationship: 'Brother' },
 ]
 
-export const RECORDS = [
+export const RECORDS: Array<RecordWorkspaceItem & { thumbnail: string }> = [
   {
     id: 'rec-1',
-    hospital: 'Yashoda Hospitals, Secunderabad',
+    hospital: 'Illustrative sample clinic',
     date: '14 Mar 2026',
-    doctor: 'Dr. Anjali Reddy',
-    reason: 'Fracture — right wrist',
+    doctor: 'Fictional sample clinician',
+    reason: 'Sample fracture visit',
     demoRecord: true,
-    ocrText: 'Treatment: Right wrist immobilized in a splint. Follow-up imaging advised.\nMedications: Paracetamol 500 mg tablet | Timing: 1-0-1 | Duration: 5 days\nCalcium carbonate 500 mg tablet | Timing: 0-0-1 | Duration: 14 days\nReferral: Orthopaedic follow-up requested.\nFindings: Imaging notes a right wrist fracture. Swelling documented on examination.',
-    files: 6,
+    ocrText: 'Treatment: Wrist immobilized in a splint. Follow-up imaging advised.\nMedications: Paracetamol 500 mg tablet | Timing: 1-0-1 | Duration: 5 days\nCalcium carbonate 500 mg tablet | Timing: 0-0-1 | Duration: 14 days\nReferral: Orthopaedic follow-up requested.\nFindings: Imaging notes a right wrist fracture; swelling noted on examination.',
+    originalReportUrl: '/sample/illustrative-fracture-report.pdf',
+    originalReportType: 'pdf',
+    originalReportName: 'illustrative-fracture-report.pdf',
+    originalReportUploadedAt: '2026-03-14T10:18:00.000Z',
+    originalReports: [
+      {
+        id: 'sample-report-fracture',
+        name: 'illustrative-fracture-report.pdf',
+        url: '/sample/illustrative-fracture-report.pdf',
+        type: 'pdf' as const,
+        uploadedAt: '2026-03-14T10:18:00.000Z',
+        ocrText: 'Findings: Imaging notes a right wrist fracture; swelling noted on examination.\nTreatment: Wrist immobilized in a splint. Follow-up imaging advised.\nMedications: Paracetamol 500 mg tablet | Timing: 1-0-1 | Duration: 5 days\nCalcium carbonate 500 mg tablet | Timing: 0-0-1 | Duration: 14 days\nReferral: Orthopaedic follow-up requested.',
+        extractionStatus: 'ready' as const,
+      },
+      {
+        id: 'sample-report-labs',
+        name: 'illustrative-lab-results.pdf',
+        url: '/sample/illustrative-lab-results.pdf',
+        type: 'pdf' as const,
+        uploadedAt: '2026-03-14T10:42:00.000Z',
+        ocrText: 'Lab results:\nGlucose: 104 mg/dL\nHbA1c: 5.8%\nCalcium: 9.1 mg/dL\nHemoglobin: 14.1 g/dL',
+        extractionStatus: 'ready' as const,
+      },
+      {
+        id: 'sample-report-followup',
+        name: 'illustrative-follow-up-report.pdf',
+        url: '/sample/illustrative-follow-up-report.pdf',
+        type: 'pdf' as const,
+        uploadedAt: '2026-03-14T11:06:00.000Z',
+        ocrText: 'Findings: Follow-up imaging notes stable alignment of the right wrist.\nTreatment: Splint use and follow-up imaging are documented.\nReferral: Orthopaedic follow-up recorded.',
+        extractionStatus: 'ready' as const,
+      },
+    ],
+    files: 3,
     category: 'hospital',
     needsReview: true,
     thumbnail: 'https://images.unsplash.com/photo-1584820927498-cfe5211fd8bf?w=400&q=80',

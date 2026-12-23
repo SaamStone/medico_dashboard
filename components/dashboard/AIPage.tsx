@@ -1,15 +1,17 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { RECORDS, FAMILY_RECORDS, DOCTORS, PAST_AI_QUESTIONS, FAMILY_MEMBERS, OWNER } from '@/components/dashboard/data'
+import { PAST_AI_QUESTIONS, FAMILY_MEMBERS, OWNER } from '@/components/dashboard/data'
+import type { RecordWorkspaceItem } from '@/components/dashboard/RecordWorkspace'
+
+type AIRecord = Pick<RecordWorkspaceItem, 'id' | 'reason' | 'hospital' | 'date' | 'ocrText'> & Partial<Pick<RecordWorkspaceItem, 'demoRecord'>> & { personId?: string; personName?: string }
 
 interface AIPageProps {
   plan: 'basic' | 'care' | 'family-care'
   onNavigate: (page: string) => void
   externalSearchAction?: { kind: 'ai-question' | 'ai-record'; payload: string; key: number } | null
+  records: AIRecord[]
 }
-
-const ORTHO_DOCTOR_IDS = ['doc-2', 'doc-7', 'doc-8']
 
 function SourceChip({ label }: { label: string }) {
   return (
@@ -20,122 +22,97 @@ function SourceChip({ label }: { label: string }) {
   )
 }
 
-function DoctorAccordion({ doctorIds, showAll, onViewDoctor }: { doctorIds: string[], showAll: boolean, onViewDoctor: (id: string) => void }) {
-  const [openId, setOpenId] = useState<string | null>(null)
-  const doctors = DOCTORS.filter(d => doctorIds.includes(d.id))
-  const visible = showAll ? doctors : doctors.slice(0, 2)
-
-  return (
-    <div style={{ maxWidth: 800, margin: '0 auto' }}>
-      {visible.map(doc => (
-        <div key={doc.id} className={`ch-doctor-accordion-item${openId === doc.id ? ' open' : ''}`}>
-          <div
-            className="ch-doctor-accordion-header"
-            onClick={() => setOpenId(openId === doc.id ? null : doc.id)}
-            style={{ cursor: 'pointer' }}
-          >
-            <div
-              className="ch-accordion-photo"
-              style={{
-                background: 'linear-gradient(135deg, #0B2F3A, #14566A)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                color: '#fff', fontWeight: 700, fontSize: 18,
-                borderRadius: 10,
-              }}
-            >
-              {doc.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
-            </div>
-            <div>
-              <div style={{ fontFamily: "'Cormorant Garamond','Lora',Georgia,serif", fontWeight: 600, fontSize: 17, color: 'var(--navy)' }}>{doc.name}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-sec)', marginTop: 2 }}>{doc.qualifications}</div>
-              <div style={{ fontSize: 13, color: 'var(--text-sec)', marginTop: 2 }}>{doc.hospital} · {doc.location} · {doc.distance}</div>
-              <span className="ch-badge ch-badge-navy" style={{ marginTop: 6, display: 'inline-flex' }}>Matches: Orthopaedics</span>
-            </div>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-sec)" strokeWidth="2"
-              style={{ transform: openId === doc.id ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s', flexShrink: 0 }}>
-              <polyline points="6 9 12 15 18 9"/>
-            </svg>
-          </div>
-          {openId === doc.id && (
-            <div className="ch-accordion-body">
-              <div
-                className="ch-accordion-photo-lg"
-                style={{
-                  background: 'linear-gradient(135deg, #0B2F3A, #14566A)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  color: '#fff', fontWeight: 700, fontSize: 28,
-                  borderRadius: 10,
-                }}
-              >
-                {doc.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
-              </div>
-              <div>
-                <div style={{ fontFamily: "'Cormorant Garamond','Lora',Georgia,serif", fontWeight: 600, fontSize: 22, color: 'var(--navy)', marginBottom: 4 }}>{doc.name}</div>
-                <div style={{ fontSize: 13, color: 'var(--text-sec)', marginBottom: 10 }}>{doc.qualifications}</div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-                  {doc.specialty.map(s => <span key={s} className="ch-badge ch-badge-navy">{s}</span>)}
-                </div>
-                <div style={{ fontSize: 14, color: 'var(--text-primary)', marginBottom: 4 }}>{doc.hospital}</div>
-                <div style={{ fontSize: 13, color: 'var(--text-sec)', marginBottom: 12 }}>{doc.location}, Hyderabad</div>
-                <div style={{ fontSize: 13, color: 'var(--text-sec)', marginBottom: 4 }}>📞 {doc.phone}</div>
-                <div style={{ fontSize: 13, color: 'var(--text-sec)', marginBottom: 16 }}>✉ {doc.email}</div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="ch-btn ch-btn-secondary ch-btn-sm" onClick={() => window.open(`tel:${doc.phone}`)}>Call</button>
-                  <button className="ch-btn ch-btn-secondary ch-btn-sm" onClick={() => window.open(`mailto:${doc.email}`)}>Email</button>
-                  <button className="ch-btn ch-btn-ghost" style={{ marginLeft: 4 }} onClick={() => onViewDoctor(doc.id)}>View full profile →</button>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPageProps) {
+export default function AIPage({ plan, onNavigate, externalSearchAction, records }: AIPageProps) {
   const [view, setView] = useState<'empty' | 'answer'>('empty')
   const [inputValue, setInputValue] = useState('')
   const [submittedQuestion, setSubmittedQuestion] = useState('')
   const [followupValue, setFollowupValue] = useState('')
   const [submitError, setSubmitError] = useState('')
+  const [answer, setAnswer] = useState('')
+  const [isLoading, setIsLoading] = useState(false)
   const [showPastPanel, setShowPastPanel] = useState(false)
-  const [showAllDoctors, setShowAllDoctors] = useState(false)
   const [selectedRecords, setSelectedRecords] = useState<string[]>([])
   const [selectedRecordPerson, setSelectedRecordPerson] = useState('owner')
   const [showSelectPanel, setShowSelectPanel] = useState(false)
 
-  useEffect(() => {
-    if (!externalSearchAction) return
-    if (externalSearchAction.kind === 'ai-question') {
-      setInputValue(externalSearchAction.payload)
-      setSubmittedQuestion(externalSearchAction.payload)
-      setView('answer')
-    } else if (externalSearchAction.kind === 'ai-record') {
-      setSelectedRecords((prev) =>
-        prev.includes(externalSearchAction.payload) ? prev : [...prev, externalSearchAction.payload]
-      )
-      setView('empty')
-    }
-  }, [externalSearchAction])
-
-  const handleSend = (question = inputValue) => {
+  const handleSend = async (question = inputValue) => {
+    if (isLoading) return
     const cleanQuestion = question.trim()
     if (!cleanQuestion) {
       setSubmitError('Enter a question to continue.')
       return
     }
+    const selected = records.filter((record) => selectedRecords.includes(record.id))
+    if (!selected.length) {
+      setSubmitError('Select at least one record for Chraka AI to use.')
+      return
+    }
+    const withText = selected.filter((record) => record.ocrText?.trim())
+    if (!withText.length) {
+      setSubmitError('The selected records do not have extracted text yet. Add OCR text before asking about them.')
+      return
+    }
     setSubmitError('')
+    setAnswer('')
+    setIsLoading(true)
     setInputValue(cleanQuestion)
     setSubmittedQuestion(cleanQuestion)
     setFollowupValue('')
     setView('answer')
+    try {
+      const response = await fetch('/api/ai/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question: cleanQuestion,
+          records: withText.map((record) => ({
+            id: record.id,
+            title: `${record.reason} · ${record.hospital}`,
+            date: record.date,
+            person: record.personName,
+            text: record.ocrText,
+          })),
+        }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'MedGemma could not answer this question.')
+      setAnswer(result.answer)
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : 'Could not reach MedGemma.')
+    } finally {
+      setIsLoading(false)
+    }
   }
 
-  const hasSampleAnswer = selectedRecords.includes('rec-1') && /fracture|knee|wrist/i.test(submittedQuestion)
-  const recordsForSelectedPerson = selectedRecordPerson === 'owner'
-    ? RECORDS
-    : FAMILY_RECORDS.filter(record => record.personId === selectedRecordPerson)
+  useEffect(() => {
+    if (!externalSearchAction) return
+    queueMicrotask(() => {
+      if (externalSearchAction.kind === 'ai-question') {
+        void handleSend(externalSearchAction.payload)
+      } else if (externalSearchAction.kind === 'ai-record') {
+        setSelectedRecords((prev) => prev.includes(externalSearchAction.payload) ? prev : [...prev, externalSearchAction.payload])
+        setView('empty')
+      }
+    })
+  // The action key identifies a new external search request.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalSearchAction?.key])
+
+  const recordsForSelectedPerson = records.filter((record) => selectedRecordPerson === 'owner' ? !record.personId : record.personId === selectedRecordPerson)
+
+  const toggleSelectedRecord = (id: string) => {
+    if (selectedRecords.includes(id)) {
+      setSubmitError('')
+      setSelectedRecords((current) => current.filter((recordId) => recordId !== id))
+      return
+    }
+    if (selectedRecords.length >= 8) {
+      setSubmitError('Choose up to 8 records for one question.')
+      return
+    }
+    setSubmitError('')
+    setSelectedRecords((current) => current.includes(id) ? current : [...current, id])
+  }
 
   if (plan === 'basic') {
     return (
@@ -183,7 +160,7 @@ export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPag
           {selectedRecords.length > 0 && (
             <div className="ch-ai-selected-records">
               {selectedRecords.map(id => {
-                const rec = RECORDS.find(r => r.id === id)
+                const rec = records.find(r => r.id === id)
                 if (!rec) return null
                 return (
                   <span key={id} className="ch-ai-record-chip">
@@ -220,6 +197,7 @@ export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPag
               <button key={chip} className="ch-chip" onClick={() => { setInputValue(chip); setSubmitError('') }}>{chip}</button>
             ))}
           </div>
+          <p style={{ marginTop: 14, color: 'var(--text-sec)', fontSize: 11, textAlign: 'center' }}>Only selected record text and your question are sent to the configured MedGemma service.</p>
         </div>
       )}
 
@@ -232,63 +210,10 @@ export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPag
 
           {/* Answer card */}
           <div className="ch-ai-message-row ch-ai-assistant-row">
-          {hasSampleAnswer ? <div className="ch-answer-card">
-            <div className="ch-ai-answer-heading">
-              <div className="ch-ai-answer-icon" aria-hidden="true">✳</div>
-              <div><strong>Example answer</strong><span>Based on the selected sample record</span></div>
-              <span className="ch-ai-source-status">Sources attached</span>
-            </div>
-
-            <p className="ch-ai-answer-intro">
-              Based on your records from <strong>Yashoda Hospitals</strong> (14 Mar 2026, Dr. Anjali Reddy):
-            </p>
-
-            <ul className="ch-ai-findings" style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
-              <li style={{ paddingLeft: 16, borderLeft: '2px solid var(--ch-border)', fontSize: 15, lineHeight: 1.7 }}>
-                Your right wrist fracture was treated on 14 Mar 2026. Dr. Anjali Reddy recommended 6 weeks of rest and a follow-up on 25 Apr 2026.{' '}
-                <SourceChip label="Yashoda Hospitals, 14 Mar · Treatment notes" />
-                <div style={{ marginTop: 6, fontSize: 12, color: 'var(--ch-success)' }}>✓ Clear in document</div>
-              </li>
-              <li style={{ paddingLeft: 16, borderLeft: '2px solid var(--ch-border)', fontSize: 15, lineHeight: 1.7 }}>
-                Your current medicines include Ibuprofen 400 mg (1-0-1, after food) and Pantoprazole 40 mg (1-0-0, before food).{' '}
-                <SourceChip label="Prescription, 14 Mar" />
-                <div style={{ marginTop: 6, fontSize: 12, color: 'var(--ch-success)' }}>✓ Clear in document</div>
-              </li>
-              <li style={{ paddingLeft: 16, borderLeft: '2px solid var(--ch-border)', fontSize: 15, lineHeight: 1.7 }}>
-                Your next check-up is in approximately 5 weeks. Consider confirming this appointment.{' '}
-                <SourceChip label="Yashoda Hospitals, 14 Mar · Follow-up" />
-                <div style={{ marginTop: 6, fontSize: 12, color: 'var(--ch-amber)' }}>⚠ Not clearly readable, please check the original.</div>
-              </li>
-              <li className="ch-ai-finding-unmatched" style={{ paddingLeft: 16, borderLeft: '2px solid var(--ch-border)', fontSize: 15, lineHeight: 1.7, color: 'var(--text-sec)', fontStyle: 'italic' }}>
-                I couldn't find information about your knee specifically in the selected records. If the knee pain is new, please consult an orthopaedic specialist.
-              </li>
-            </ul>
-
-            <div className="ch-answer-disclaimer">
-              <span>⚠</span>
-              <span>This is not a medical diagnosis or a replacement for a doctor. Please consult your doctor.</span>
-            </div>
-          </div> : <div className="ch-ai-not-connected">
-            <div className="ch-ai-answer-icon" aria-hidden="true">✳</div>
-            <div><strong>Chraka AI</strong><p>The AI service isn’t connected in this preview yet. Once connected, answers can be grounded in the records you select.</p></div>
-          </div>}
+          {isLoading ? <div className="ch-ai-not-connected" role="status"><div className="ch-ai-answer-icon" aria-hidden="true">✳</div><div><strong>Chraka AI is reviewing your selected records</strong><p>MedGemma is preparing an answer from the extracted text you selected. This can take a moment.</p></div></div> : answer ? <div className="ch-answer-card"><div className="ch-ai-answer-heading"><div className="ch-ai-answer-icon" aria-hidden="true">✳</div><div><strong>Chraka AI</strong><span>Answer based on selected record text</span></div></div><p style={{ margin: '18px 0', color: 'var(--text-primary)', fontSize: 15, lineHeight: 1.75, whiteSpace: 'pre-wrap' }}>{answer}</p><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>{records.filter(record => selectedRecords.includes(record.id) && record.ocrText?.trim()).map(record => <SourceChip key={record.id} label={record.reason + ' · ' + record.date} />)}</div><div className="ch-answer-disclaimer"><span>⚠</span><span>AI can make mistakes. This summary is not a diagnosis or treatment instruction. Confirm medical decisions with a qualified clinician.</span></div></div> : <div className="ch-ai-not-connected" role="alert"><div className="ch-ai-answer-icon" aria-hidden="true">!</div><div><strong>MedGemma could not answer</strong><p>{submitError || 'Check that the model server is running and configured.'}</p></div></div>}
           </div>
 
           {/* Doctors who may help */}
-          {hasSampleAnswer && <div style={{ marginTop: 32 }}>
-            <h2 style={{ fontFamily: "'Cormorant Garamond','Lora',Georgia,serif", fontWeight: 600, fontSize: 24, color: 'var(--navy)', marginBottom: 4 }}>
-              Doctors who may help
-            </h2>
-            <p style={{ fontSize: 13, fontStyle: 'italic', color: 'var(--text-sec)', marginBottom: 24 }}>
-              Suggested from doctors listed on Chraka AI, based on your records and location. This is not a diagnosis.
-            </p>
-            <DoctorAccordion doctorIds={ORTHO_DOCTOR_IDS} showAll={showAllDoctors} onViewDoctor={(id) => { onNavigate(`doctor-profile:${id}`) }} />
-            {!showAllDoctors && (
-              <div style={{ textAlign: 'center', marginTop: 16 }}>
-                <button className="ch-btn ch-btn-ghost" onClick={() => setShowAllDoctors(true)}>Show all 3 doctors</button>
-              </div>
-            )}
-          </div>}
         </div>
       )}
 
@@ -326,6 +251,7 @@ export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPag
             <p style={{ fontSize: 13, color: 'var(--text-sec)', marginBottom: 14 }}>
               Choose a person to view their records. Profiles stay separate; select the documents you want Chraka AI to use.
             </p>
+            {submitError && <p className="ch-ai-error" role="alert" style={{ marginBottom: 12 }}>{submitError}</p>}
             <div className="ch-ai-person-tabs" role="tablist" aria-label="Choose whose records to view">
               <button type="button" role="tab" aria-selected={selectedRecordPerson === 'owner'} className={selectedRecordPerson === 'owner' ? 'active' : ''} onClick={() => setSelectedRecordPerson('owner')}>
                 {OWNER.name} <span>You</span>
@@ -337,14 +263,15 @@ export default function AIPage({ plan, onNavigate, externalSearchAction }: AIPag
               ))}
             </div>
             {recordsForSelectedPerson.length > 0 ? recordsForSelectedPerson.map(rec => (
-              <div key={rec.id} onClick={() => setSelectedRecords(s => s.includes(rec.id) ? s.filter(x => x !== rec.id) : [...s, rec.id])}
+              <div key={rec.id} onClick={() => toggleSelectedRecord(rec.id)}
                 style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--ch-border)', cursor: 'pointer' }}>
                 <input type="checkbox" readOnly checked={selectedRecords.includes(rec.id)} style={{ width: 16, height: 16, accentColor: 'var(--navy)' }} />
                 <div style={{ width: 40, height: 56, background: 'var(--bg-surface)', borderRadius: 6, flexShrink: 0 }} />
                 <div>
                   <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--navy)' }}>{'personName' in rec ? rec.reason : rec.hospital.split(',')[0]}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-sec)' }}>{rec.date}</div>
-                  <span className="ch-badge ch-badge-navy" style={{ fontSize: 11, marginTop: 4 }}>{'personName' in rec ? 'Sample · ' : ''}{rec.reason}</span>
+                  <span className="ch-badge ch-badge-navy" style={{ fontSize: 11, marginTop: 4 }}>{rec.demoRecord || 'personName' in rec ? 'Sample data · ' : ''}{rec.reason}</span>
+                  <div style={{ marginTop: 4, fontSize: 11, color: rec.ocrText ? 'var(--ch-success)' : 'var(--text-sec)' }}>{rec.ocrText ? 'Extracted text ready' : 'OCR text not available yet'}</div>
                 </div>
               </div>
             )) : <div className="ch-ai-family-record-empty">

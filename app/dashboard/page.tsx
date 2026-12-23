@@ -18,7 +18,7 @@ import type { CheckoutSelection, PaymentMethod } from '@/components/dashboard/Pa
 import DoctorProfilePage from '@/components/dashboard/DoctorProfilePage'
 import BookOPPage from '@/components/dashboard/BookOPPage'
 import IssueReportPage from '@/components/dashboard/IssueReportPage'
-import { RecordWorkspace, ShareRecordDialog, type RecordWorkspaceItem } from '@/components/dashboard/RecordWorkspace'
+import { getRecordReportFiles, RecordWorkspace, ShareRecordDialog, type RecordReportFile, type RecordWorkspaceItem } from '@/components/dashboard/RecordWorkspace'
 import type { SectionSearchItem } from '@/components/dashboard/searchIndex'
 import {
   CURRENT_PLAN,
@@ -63,8 +63,12 @@ export default function DashboardPage() {
   const [doctorsSlides, setDoctorsSlides] = useState<BannerSlide[]>(INITIAL_DOCTORS_SLIDES)
 
   useEffect(() => {
-    setRecordsSlides(loadAdSlides('records'))
-    setDoctorsSlides(loadAdSlides('doctors'))
+    // Defer local-storage hydration until after this effect completes to avoid
+    // a synchronous render cascade during client hydration.
+    const hydrateSlides = window.setTimeout(() => {
+      setRecordsSlides(loadAdSlides('records'))
+      setDoctorsSlides(loadAdSlides('doctors'))
+    }, 0)
 
     const onStorage = (e: StorageEvent) => {
       if (e.key === AD_STORAGE_KEYS.records) setRecordsSlides(loadAdSlides('records'))
@@ -94,6 +98,7 @@ export default function DashboardPage() {
     }
 
     return () => {
+      window.clearTimeout(hydrateSlides)
       window.removeEventListener('storage', onStorage)
       window.removeEventListener(AD_STORAGE_KEYS.event, onCustom)
       bc?.close()
@@ -204,6 +209,15 @@ export default function DashboardPage() {
   const addUploadedFiles = useCallback((files: File[]) => {
     const added: RecordWorkspaceItem[] = files.map((file) => {
       const name = file.name.replace(/\.[^.]+$/, '')
+      const uploadedAt = new Date().toISOString()
+      const reportFile: RecordReportFile = {
+        id: `report-${crypto.randomUUID()}`,
+        name: file.name,
+        url: URL.createObjectURL(file),
+        type: file.type === 'application/pdf' || /\.pdf$/i.test(file.name) ? 'pdf' : 'image',
+        uploadedAt,
+        extractionStatus: 'pending',
+      }
       return {
         id: `upload-${crypto.randomUUID()}`,
         category: /lab|blood|test|glucose/i.test(name) ? 'lab' : 'hospital',
@@ -211,13 +225,44 @@ export default function DashboardPage() {
         hospital: 'Uploaded report',
         date: new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date()),
         files: 1,
-        originalReportUrl: URL.createObjectURL(file),
-        originalReportType: file.type === 'application/pdf' ? 'pdf' : 'image',
+        originalReports: [reportFile],
+        originalReportUrl: reportFile.url,
+        originalReportType: reportFile.type,
         originalReportName: file.name,
+        originalReportUploadedAt: uploadedAt,
       }
     })
     setUploadedRecords(current => [...added, ...current])
   }, [])
+
+  const addRelatedFiles = useCallback((recordId: string, files: File[]): RecordReportFile[] => {
+    const source = [...uploadedRecords, ...RECORDS, ...FAMILY_RECORDS, ...PRESCRIPTIONS].find((item) => item.id === recordId)
+    if (!source) return []
+    const current = { ...source, ...recordOverrides[recordId] }
+    const existingReports = getRecordReportFiles(current)
+    const uploadedAt = new Date().toISOString()
+    const addedReports: RecordReportFile[] = files.map((file) => ({
+      id: `report-${crypto.randomUUID()}`,
+      name: file.name,
+      url: URL.createObjectURL(file),
+      type: file.type === 'application/pdf' || /\.pdf$/i.test(file.name) ? 'pdf' : 'image',
+      uploadedAt,
+      extractionStatus: 'pending',
+    }))
+    const reports = [...existingReports, ...addedReports]
+    const updated: RecordWorkspaceItem = {
+      ...current,
+      originalReports: reports,
+      files: reports.length,
+      originalReportUrl: reports[0]?.url,
+      originalReportType: reports[0]?.type,
+      originalReportName: reports[0]?.name,
+      originalReportUploadedAt: reports[0]?.uploadedAt,
+    }
+    setRecordOverrides((previous) => ({ ...previous, [recordId]: updated }))
+    setViewingRecord(updated)
+    return addedReports
+  }, [recordOverrides, uploadedRecords])
 
   // "Add record" button shown in TopHeader only on Records page
   const addRecordBtn = activePage === 'Records' ? (
@@ -283,6 +328,7 @@ export default function DashboardPage() {
               onBack={backFromRecord}
               onShare={() => shareRecord(viewingRecord.id)}
               onUpdate={updateRecord}
+              onAddReports={(files) => addRelatedFiles(viewingRecord.id, files)}
               backLabel={recordReturnPage === 'family-records' && familyRecordsMember ? `Back to ${familyRecordsMember}’s records` : recordReturnPage === 'History' ? 'Back to consultation history' : 'Back to records'}
             />
           )}
@@ -318,6 +364,10 @@ export default function DashboardPage() {
               plan={CURRENT_PLAN}
               onNavigate={navigate}
               externalSearchAction={aiSearchAction}
+              records={[...uploadedRecords, ...RECORDS, ...FAMILY_RECORDS, ...PRESCRIPTIONS].map((record) => ({
+                ...record,
+                ...recordOverrides[record.id],
+              }))}
             />
           )}
           {activePage === 'Family'        && (

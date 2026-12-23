@@ -1,6 +1,16 @@
 'use client'
 
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+
+export interface RecordReportFile {
+  id: string
+  name: string
+  url: string
+  type: 'pdf' | 'image'
+  uploadedAt: string
+  ocrText?: string
+  extractionStatus: 'pending' | 'ready' | 'failed'
+}
 
 export interface RecordWorkspaceItem {
   id: string
@@ -18,6 +28,22 @@ export interface RecordWorkspaceItem {
   originalReportUrl?: string
   originalReportType?: 'pdf' | 'image'
   originalReportName?: string
+  originalReportUploadedAt?: string
+  originalReports?: RecordReportFile[]
+}
+
+export function getRecordReportFiles(record: RecordWorkspaceItem): RecordReportFile[] {
+  if (record.originalReports?.length) return record.originalReports
+  if (!record.originalReportUrl) return []
+  return [{
+    id: `${record.id}-source`,
+    name: record.originalReportName || 'Uploaded report',
+    url: record.originalReportUrl,
+    type: record.originalReportType || 'pdf',
+    uploadedAt: record.originalReportUploadedAt || new Date().toISOString(),
+    ocrText: record.ocrText,
+    extractionStatus: record.ocrText?.trim() ? 'ready' : 'pending',
+  }]
 }
 
 export type RecordEditableFields = Pick<RecordWorkspaceItem, 'reason' | 'hospital' | 'date' | 'time' | 'doctor' | 'personName'>
@@ -35,60 +61,88 @@ const clinicalSections = [
 
 type ClinicalKey = typeof clinicalSections[number]['key']
 type ClinicalEntry = { text: string; line: number }
+type ExtractedBlock = { key: string; title?: string; entries: ClinicalEntry[] }
 
-// Group only wording present in the source. Unrecognized text stays in the
-// additional-details group so it can be reviewed without clinical inference.
-function extractClinicalSections(source: string) {
-  const result: Record<ClinicalKey, ClinicalEntry[]> = {
-    findings: [], treatment: [], medications: [], specialists: [], tests: [], followup: [], other: [],
+// Retain OCR text in source order. Known headings get familiar labels,
+// unfamiliar headings stay as written, and unheaded text stays unheaded.
+function extractClinicalSections(source: string): ExtractedBlock[] {
+  const blocks: ExtractedBlock[] = []
+  let current: ExtractedBlock | undefined
+  let previousBlank = true
+  const setCurrent = (key: string, title?: string) => {
+    let block = blocks.find(item => item.key === key)
+    if (!block) { block = { key, title, entries: [] }; blocks.push(block) }
+    current = block
+    return block
   }
-  let current: ClinicalKey = 'other'
-  const seen = new Set<string>()
-  source.split(/\r?\n/).forEach((raw, index) => {
-    const line = raw.trim().replace(/^(?:[•*]|\d+[.)])\s*/, '')
-    if (!line) { if (current !== 'medications') current = 'other'; return }
-    const parts = line.match(/^([^:–—]{1,55})\s*[:–—]\s*(.*)$/)
-    const heading = (parts?.[1] || line).trim()
-    const section = clinicalSections.find(item => item.pattern.test(heading))
-    if (section) {
-      current = section.key
-      const value = parts?.[2]?.trim()
-      if (value) add(current, value, index + 1)
+  const add = (text: string, line: number) => {
+    const value = text.trim()
+    if (!value) return
+    const block = current || setCurrent('body')
+    block.entries.push({ text: value, line })
+  }
+
+  source.replace(/\f/g, '\n').split(/\r?\n/).forEach((raw, index, lines) => {
+    const trimmed = raw.trim()
+    if (!trimmed) { previousBlank = true; return }
+    const markdownHeading = /^#{1,6}\s/.test(trimmed)
+    const line = trimmed.replace(/^#{1,6}\s*/, '').replace(/^(?:[•*]|\d+[.)])\s*/, '')
+    if (!line || /^page\s+\d+(?:\s+of\s+\d+)?$/i.test(line)) return
+    const labeled = line.match(/^([^:–—]{1,70})\s*[:–—]\s*(.*)$/)
+    const label = labeled?.[1].trim().replace(/[*_]+/g, '')
+    const known = label ? clinicalSections.find(section => section.pattern.test(label)) : undefined
+    if (known) {
+      const block = setCurrent(known.key, known.title)
+      if (labeled?.[2].trim()) block.entries.push({ text: labeled[2].trim(), line: index + 1 })
+      previousBlank = false
       return
     }
-    // Keep separately printed dose and timing lines with the preceding medicine.
-    if (current === 'medications' && result.medications.length && /^(?:(?:dose|dosage|strength|route|frequency|timing|schedule|duration|directions|instructions|sig)\s*[:–—]|\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?\s*[-–—]\s*\d+)/i.test(line)) {
-      result.medications[result.medications.length - 1].text += '\n' + line
+
+    const isMeasurement = /^(?:fasting (?:blood |plasma )?(?:glucose|sugar)|(?:blood |plasma )?glucose|blood sugar|hba1c|hemoglobin|haemoglobin|creatinine|cholesterol|triglycerides|platelets|wbc|rbc|calcium|sodium|potassium|tsh|vitamin [a-z0-9]+)\b/i.test(line)
+    if (isMeasurement || current?.key === 'tests') {
+      setCurrent('tests', 'Tests & measurements')
+      add(line, index + 1)
+      previousBlank = false
       return
     }
-    // A medicine row can contain labeled fields after a pipe. Its colon
-    // belongs to the field, not to a new report section.
-    if (current === 'medications' && /^[^|]+\|\s*(?:dose|dosage|strength|route|frequency|timing|schedule|duration|directions|instructions|sig)\s*:/i.test(line)) {
-      add('medications', line, index + 1)
+
+    if (current?.key === 'medications' && current.entries.length && /^(?:(?:dose|dosage|strength|route|frequency|timing|schedule|duration|directions|instructions|sig)\s*[:–—]|\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?\s*[-–—]\s*\d+)/i.test(line)) {
+      current.entries[current.entries.length - 1].text += '\n' + line
+      previousBlank = false
       return
     }
-    // Skip administrative identifiers and page furniture.
-    if (/^(?:patient(?: name| id)?|name|age|sex|gender|dob|date(?: of birth)?|hospital|clinic|doctor|dr\.?|provider|report id|page)\s*[:–—]/i.test(line) || /^page\s+\d+(?:\s+of\s+\d+)?$/i.test(line)) {
-      current = 'other'
+
+    const isMetadata = /^(?:patient(?: name| id)?|name|age|sex|gender|dob|date(?: of birth)?|hospital|clinic|doctor|dr\.?|provider|report id)$/i.test(label || '')
+    if (labeled && label && !isMetadata && !isMeasurement) {
+      const custom = setCurrent(`custom:${label.toLowerCase()}`, label)
+      if (labeled[2].trim()) custom.entries.push({ text: labeled[2].trim(), line: index + 1 })
+      previousBlank = false
       return
     }
-    // Lab rows often have their own labels, such as “Glucose: 92 mg/dL”.
-    // Keep them in the results section instead of treating each label as a heading.
-    if (current === 'tests' || /^(?:fasting (?:blood |plasma )?(?:glucose|sugar)|(?:blood |plasma )?glucose|blood sugar|hba1c|hemoglobin|haemoglobin|creatinine|cholesterol|triglycerides|platelets|wbc|rbc)\b/i.test(line)) {
-      add('tests', line, index + 1)
-      return
+
+    const next = lines[index + 1]?.trim() || ''
+    const words = line.match(/[A-Za-z]+/g) || []
+    const titleCase = words.length > 0 && words.length <= 8 && /^[A-Z]/.test(words[0] || '') &&
+      words.every((word, wordIndex) => wordIndex === 0 || /^(?:of|and|for|in|to|with|by|on|the|a)$/i.test(word) || /^[A-Z]/.test(word))
+    const allCaps = line === line.toLocaleUpperCase() && /[A-Z]/.test(line)
+    const plainHeading = !/[.!?]$/.test(line) && line.length <= 80 &&
+      (markdownHeading || line.endsWith(':') || (previousBlank && next.length > 0 && (titleCase || allCaps)))
+    if (plainHeading && !isMetadata) {
+      const title = line.replace(/:$/, '').replace(/[*_]+/g, '').trim()
+      if (title) {
+        setCurrent(`custom:${title.toLowerCase()}`, title)
+        previousBlank = false
+        return
+      }
     }
-    if (parts) current = 'other'
-    add(current, line, index + 1)
+
+    // Page breaks and blank lines don't discard text; unlabeled passages are
+    // rendered as paragraphs without a made-up clinical heading.
+    if (!current) setCurrent('body')
+    add(line, index + 1)
+    previousBlank = false
   })
-  function add(key: ClinicalKey, text: string, line: number) {
-    const identity = key + ':' + text.toLowerCase().replace(/\s+/g, ' ')
-    if (key === 'medications' || !seen.has(identity)) {
-      seen.add(identity)
-      result[key].push({ text, line })
-    }
-  }
-  return result
+  return blocks.filter(block => block.entries.length > 0)
 }
 
 // Display only timing explicitly present in the source. Numeric schedules are
@@ -181,46 +235,64 @@ function LabResultsCard({ entries }: { entries: ClinicalEntry[] }) {
   )
 }
 
-function OriginalReportPane({ record, onUpdate }: { record: RecordWorkspaceItem; onUpdate: (record: RecordWorkspaceItem) => void }) {
+function formatUploadTime(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
+
+function OriginalReportPane({
+  reports,
+  selectedReport,
+  onSelectReport,
+}: {
+  reports: RecordReportFile[]
+  selectedReport: RecordReportFile
+  onSelectReport: (id: string) => void
+}) {
   return (
-    <aside className="ch-original-pane" aria-label="Original report">
-      <div className="ch-original-pane-head">
-        <div><p className="ch-record-section-kicker">Reference</p><h3>Original report</h3></div>
-        {record.originalReportUrl && <a className="ch-btn ch-btn-secondary ch-btn-sm" href={record.originalReportUrl} download={record.originalReportName || true} target="_blank" rel="noreferrer">Download original</a>}
+    <div className="ch-original-pane" aria-label="Original report">
+      <div className="ch-original-report-layout">
+        <div className="ch-original-file-list" aria-label="Uploaded report files">
+          {reports.map((report) => <button key={report.id} type="button" className={`ch-original-file-item${selectedReport.id === report.id ? ' is-selected' : ''}`} aria-pressed={selectedReport.id === report.id} onClick={() => onSelectReport(report.id)}>
+            <span className="ch-original-file-name">{report.name}</span>
+            <span className="ch-original-file-time">Added {formatUploadTime(report.uploadedAt)}</span>
+            <span className={`ch-report-file-status is-${report.extractionStatus}`}>{report.extractionStatus === 'ready' ? 'Data ready' : report.extractionStatus === 'failed' ? 'OCR failed' : 'Waiting for OCR'}</span>
+          </button>)}
+        </div>
+        <div className="ch-original-preview-column">
+          <div className="ch-original-pane-head">
+            <div className="ch-original-pane-title">
+              <span className="ch-original-filename" title={selectedReport.name}>{selectedReport.name}</span>
+              <span className="ch-original-file-time">Added {formatUploadTime(selectedReport.uploadedAt)}</span>
+            </div>
+            <a className="ch-btn ch-btn-secondary ch-btn-sm" href={selectedReport.url} download={selectedReport.name} target="_blank" rel="noreferrer">Download</a>
+          </div>
+          {selectedReport.type === 'image'
+            ? <div className="ch-original-viewer"><img className="ch-original-image" src={selectedReport.url} alt={`Original report: ${selectedReport.name}`} /></div>
+            : <iframe className="ch-original-frame" src={selectedReport.url} title={`Original report: ${selectedReport.name}`} />}
+        </div>
       </div>
-      {record.originalReportUrl ? (
-        record.originalReportType === 'image'
-          ? <img className="ch-original-image" src={record.originalReportUrl} alt="Original medical report" />
-          : <iframe className="ch-original-frame" src={record.originalReportUrl} title="Original medical report" />
-      ) : <div className="ch-original-unavailable"><FileGlyph size={22}/><p>Original file unavailable</p><small>Add the original report file to preview it here.</small>
-        <label className="ch-btn ch-btn-secondary ch-btn-sm ch-original-upload">Choose report file
-          <input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" onChange={event => {
-            const file = event.currentTarget.files?.[0]
-            if (!file || !(file.type === 'application/pdf' || ['image/png', 'image/jpeg', 'image/webp'].includes(file.type))) return
-            onUpdate({ ...record, originalReportUrl: URL.createObjectURL(file), originalReportType: file.type === 'application/pdf' ? 'pdf' : 'image', originalReportName: file.name })
-          }}/>
-        </label>
-      </div>}
-    </aside>
+    </div>
   )
 }
 
-function ClinicalSummaryCard({ title, sectionKey, entries }: { title: string; sectionKey: ClinicalKey; entries: ClinicalEntry[] }) {
-  const [expanded, setExpanded] = useState(false)
+function ClinicalSummaryCard({ title, sectionKey, entries }: { title?: string; sectionKey?: ClinicalKey; entries: ClinicalEntry[] }) {
+  const [expanded, setExpanded] = useState(true)
   if (sectionKey === 'medications') return <MedicationSummaryCard entries={entries} />
   if (sectionKey === 'tests') return <LabResultsCard entries={entries} />
   const visible = expanded ? entries : entries.slice(0, 4)
   return (
     <article className="ch-clinical-card">
-      <div className="ch-clinical-card-head">
+      {title && <div className="ch-clinical-card-head">
         <span className="ch-clinical-icon" aria-hidden="true">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d={sectionKey === 'specialists' ? 'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M18 8v6m-3-3h6' : 'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7'} />
           </svg>
         </span>
         <h4>{title}</h4>
-      </div>
-      <ul>{visible.map(entry => <li key={entry.line}><span>{entry.text}</span><small title="Line in report text">L{entry.line}</small></li>)}</ul>
+      </div>}
+      {title ? <ul>{visible.map(entry => <li key={entry.line}><span>{entry.text}</span><small title="Line in report text">L{entry.line}</small></li>)}</ul> : <div className="ch-extracted-body">{visible.map(entry => <p key={entry.line}>{entry.text}</p>)}</div>}
       {entries.length > 4 && <button type="button" className="ch-clinical-expand" onClick={() => setExpanded(!expanded)}>{expanded ? 'Show less' : 'Show all ' + entries.length + ' details'}</button>}
     </article>
   )
@@ -230,14 +302,33 @@ function FileGlyph({ size = 16 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>
 }
 
-function saveTextFile(filename: string, contents: string, mime = 'text/plain') {
-  const blob = new Blob([contents], { type: `${mime};charset=utf-8` })
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = filename
-  anchor.click()
-  URL.revokeObjectURL(url)
+function escapeReportHtml(value: string) {
+  return value.replace(/[&<>"']/g, (char) => {
+    if (char === '&') return '&amp;'
+    if (char === '<') return '&lt;'
+    if (char === '>') return '&gt;'
+    if (char === '"') return '&quot;'
+    return '&#39;'
+  })
+}
+
+function printableSection(section: { key: string; title?: string }, entries: ClinicalEntry[]) {
+  const title = section.title ? `<h2>${escapeReportHtml(section.title)}</h2>` : ''
+  if (section.key === 'medications') {
+    return `<section class="report-section">${title}<table><thead><tr><th>Medicine</th><th>Timing</th><th>Duration</th></tr></thead><tbody>${entries.map((entry, index) => {
+      const medication = describeMedication(entry)
+      const timing = medication.fields.find((field) => ['Timing', 'Recorded timing', 'Frequency'].includes(field.label))?.value || 'Not recorded'
+      const duration = medication.fields.find((field) => field.label === 'Duration')?.value || 'Not recorded'
+      return `<tr><td>${escapeReportHtml(medication.name || `Medicine ${index + 1}`)}</td><td>${escapeReportHtml(timing)}</td><td>${escapeReportHtml(duration)}</td></tr>`
+    }).join('')}</tbody></table></section>`
+  }
+  if (section.key === 'tests') {
+    return `<section class="report-section">${title}<table><tbody>${entries.map((entry) => {
+      const parts = entry.text.match(/^([^:]{1,55}):\s*(.+)$/)
+      return `<tr><th>${escapeReportHtml(parts?.[1] || 'Result')}</th><td>${escapeReportHtml(parts?.[2] || entry.text)}</td></tr>`
+    }).join('')}</tbody></table></section>`
+  }
+  return `<section class="report-section">${title}${section.title ? `<ul>${entries.map((entry) => `<li>${escapeReportHtml(entry.text)}</li>`).join('')}</ul>` : entries.map((entry) => `<p class="body-line">${escapeReportHtml(entry.text)}</p>`).join('')}</section>`
 }
 
 export function RecordWorkspace({
@@ -245,35 +336,84 @@ export function RecordWorkspace({
   onBack,
   onShare,
   onUpdate,
+  onAddReports,
   backLabel = 'Back to records',
 }: {
   record: RecordWorkspaceItem
   onBack: () => void
   onShare: () => void
   onUpdate: (record: RecordWorkspaceItem) => void
+  onAddReports: (files: File[]) => RecordReportFile[]
   backLabel?: string
 }) {
   const [editing, setEditing] = useState(false)
-  const [activeReport, setActiveReport] = useState<'extracted' | 'original'>('extracted')
+  const [activeReportTab, setActiveReportTab] = useState<'extracted' | 'original'>('extracted')
+  const [selectedReportId, setSelectedReportId] = useState('')
+  const [uploadFeedback, setUploadFeedback] = useState('')
+  const [exportFeedback, setExportFeedback] = useState('')
+  const reportInputRef = useRef<HTMLInputElement>(null)
   const demo = !!record.demoRecord
-  const clinicalData = useMemo(() => extractClinicalSections(record.ocrText || ''), [record.ocrText])
+  const reportFiles = useMemo(() => getRecordReportFiles(record), [record])
+  const selectedReport = reportFiles.find((file) => file.id === selectedReportId) || reportFiles[0]
+  const extractedReports = useMemo(() => reportFiles.map((file) => ({
+    file,
+    sections: extractClinicalSections(file.ocrText || ''),
+  })), [reportFiles])
 
-  const extractedJson = useMemo(() => JSON.stringify({
-    record: {
-      title: record.reason,
-      provider: record.hospital,
-      date: record.date,
-      category: record.category,
-      clinician: record.doctor || null,
-    },
-    extraction: {
-      status: record.ocrText ? 'review-required' : 'no-ocr-text',
-      fields: clinicalData,
-      note: 'Grouped from report text for review. Verify wording against the original report.',
-    },
-  }, null, 2), [clinicalData, record.ocrText, record.category, record.date, record.doctor, record.hospital, record.reason])
+  const downloadExtracted = () => {
+    if (!reportFiles.some((file) => file.ocrText?.trim())) return
+    const printWindow = window.open('', '_blank')
+    if (!printWindow) {
+      setExportFeedback('Allow pop-ups to open the A4 report for printing or saving as PDF.')
+      return
+    }
+    setExportFeedback('')
+    const metadata = [
+      ['Record', record.reason],
+      ['Record date', record.date],
+      ['Clinic or hospital', record.hospital],
+      ['Clinician', record.doctor],
+      ['Person', record.personName],
+      ['Source reports', String(reportFiles.length)],
+    ].filter((item): item is [string, string] => Boolean(item[1]))
+    const metadataHtml = metadata.map(([label, value]) => `<div class="meta-item"><span>${escapeReportHtml(label)}</span><strong>${escapeReportHtml(value)}</strong></div>`).join('')
+    const sectionsHtml = reportFiles.map((file) => {
+      const data = extractClinicalSections(file.ocrText || '')
+      const details = data.map((block) => printableSection(block, block.entries)).join('')
+      return `<section class="source-report"><h2>${escapeReportHtml(file.name)}</h2><p class="source-time">Uploaded ${escapeReportHtml(formatUploadTime(file.uploadedAt))}</p>${details || '<div class="no-data">No extracted details are available for this report.</div>'}</section>`
+    }).join('')
+    const title = `Chraka AI - ${record.reason} - Extracted reports`
+    const reportHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeReportHtml(title)}</title>
+      <style>
+        @page{size:A4;margin:16mm 16mm 19mm}*{box-sizing:border-box}body{margin:0;background:#fff;color:#182628;font:10.5pt/1.5 Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sheet{width:100%;max-width:900px;margin:0 auto;padding:28px}.brand{display:flex;align-items:center;gap:12px;padding-bottom:15px;border-bottom:1px solid #d9e2de}.brand svg{width:42px;height:36px;flex:0 0 42px}.brand-name{font-size:17pt;font-weight:700;letter-spacing:-.04em}.brand-tag{margin-top:2px;color:#5e716d;font-size:8.5pt}.document-type{margin:23px 0 5px;color:#31675d;font-size:8pt;font-weight:700;letter-spacing:.12em;text-transform:uppercase}h1{margin:0;color:#172729;font-size:23pt;line-height:1.2;letter-spacing:-.035em}.generated{margin:7px 0 18px;color:#667571;font-size:9pt}.sample{margin:0 0 18px;padding:10px 12px;border:1px solid #e5d9b9;border-left:3px solid #b78c47;border-radius:4px;background:#fbf8ef;color:#6e572b;font-size:9pt}.metadata{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;margin:0 0 22px;padding:13px 15px;border:1px solid #dce5e0;border-radius:8px;background:#f7f9f8}.meta-item{display:grid;gap:2px;padding:6px 0}.meta-item span{color:#63736f;font-size:8pt}.meta-item strong{font-size:9.5pt;font-weight:600;overflow-wrap:anywhere}.report-section{margin:0 0 17px;break-inside:avoid}.report-section h2{margin:0 0 7px;padding-bottom:5px;border-bottom:1px solid #dce5e0;color:#20594f;font-size:12pt;line-height:1.3}.source-report{margin:0 0 22px;break-inside:auto}.source-report>h2{margin:0 0 2px;color:#172729;font-size:14pt}.source-time{margin:0 0 14px;color:#667571;font-size:9pt}.report-section ul{margin:0;padding-left:19px}.report-section li{margin:0 0 5px;padding-left:2px;overflow-wrap:anywhere}.report-section table{width:100%;border-collapse:collapse;font-size:9.5pt}.report-section th,.report-section td{padding:8px 9px;border-bottom:1px solid #e2e9e5;text-align:left;vertical-align:top;overflow-wrap:anywhere}.report-section thead th{color:#61716d;font-size:8pt;font-weight:600}.report-section tbody th{width:34%;color:#425451;font-weight:600}.report-section tbody td{font-weight:500}.report-footer{margin-top:24px;padding-top:10px;border-top:1px solid #d9e2de;color:#687773;font-size:8pt}.no-data{padding:18px;border:1px dashed #cbd8d2;border-radius:6px;color:#566763}.print-controls{display:flex;justify-content:flex-end;margin:16px auto;max-width:900px;padding:0 28px}.print-controls button{padding:10px 16px;border:0;border-radius:5px;background:#145e64;color:#fff;font:600 10pt Arial,Helvetica,sans-serif;cursor:pointer}@media print{body{font-size:10pt}.sheet{max-width:none;padding:0}.print-controls{display:none}.report-section h2{break-after:avoid}.report-section tr{break-inside:avoid}.report-footer{position:running(report-footer)}}@media screen{body{background:#eef2f0}.sheet{margin:20px auto;background:#fff;box-shadow:0 8px 32px rgba(17,38,35,.12)}.report-footer{margin-bottom:20px}}
+      </style></head><body><div class="print-controls"><button onclick="window.print()">Print / Save as PDF</button></div><main class="sheet"><div class="brand"><svg viewBox="0 0 34 28" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M9.2 21.5h17.2a5.6 5.6 0 0 0 .4-11.2A9.4 9.4 0 0 0 9 8.2a6.7 6.7 0 0 0 .2 13.3Z" stroke="#155e63" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.6 16.5h4.2l2-3.2 2.5 7.1 2-4h3.9" stroke="#155e63" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg><div><div class="brand-name">Chraka AI</div><div class="brand-tag">Connected care</div></div></div><p class="document-type">Extracted health record</p><h1>${escapeReportHtml(record.reason)}</h1><p class="generated">Prepared ${escapeReportHtml(formatUploadTime(new Date().toISOString()))}</p>${demo ? '<div class="sample"><strong>Fictional sample · preview only</strong><br>This is not a real patient report or medical advice.</div>' : ''}<div class="metadata">${metadataHtml}</div>${sectionsHtml || '<div class="no-data">No extracted report details are available for this source.</div>'}<footer class="report-footer">Organized from uploaded source reports. Compare details with the original before making care decisions.</footer></main></body></html>`
+    printWindow.document.open()
+    printWindow.document.write(reportHtml)
+    printWindow.document.close()
+    window.setTimeout(() => {
+      printWindow.focus()
+      printWindow.print()
+    }, 350)
+  }
 
-  const downloadExtracted = () => saveTextFile(`${record.id}-extracted-data.json`, extractedJson, 'application/json')
+  const handleRelatedFiles = (event: ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(event.currentTarget.files || [])
+    event.currentTarget.value = ''
+    if (!picked.length) return
+    const accepted = picked.filter((file) => {
+      const validType = file.type === 'application/pdf' || ['image/jpeg', 'image/png'].includes(file.type) || /\.(pdf|jpe?g|png)$/i.test(file.name)
+      return validType && file.size <= 20 * 1024 * 1024
+    })
+    const rejectedCount = picked.length - accepted.length
+    if (rejectedCount) setUploadFeedback(`${rejectedCount} file${rejectedCount === 1 ? ' was' : 's were'} skipped. Choose PDF, JPG or PNG files up to 20 MB each.`)
+    else setUploadFeedback('')
+    if (!accepted.length) return
+    const added = onAddReports(accepted)
+    if (added.length) {
+      setSelectedReportId(added[0].id)
+      setActiveReportTab('original')
+    }
+  }
 
   return (
     <main className="ch-page ch-record-detail-page ch-record-workspace">
@@ -284,82 +424,65 @@ export function RecordWorkspace({
 
       <header className="ch-record-detail-page-header">
         <div>
-          <span className="ch-label">{record.category} record</span>
           <h1 className="ch-page-title">{record.reason}</h1>
           <p className="ch-page-subtitle">{record.personName ? `${record.personName} · ` : ''}{record.hospital} · {record.date}{record.time ? ` · ${record.time}` : ''}{record.doctor ? ` · ${record.doctor}` : ''}</p>
         </div>
-        <div className="ch-record-detail-badges">
-          <span className="ch-badge ch-badge-navy" style={{ textTransform: 'capitalize' }}>{record.category}</span>
-          {record.needsReview && <span className="ch-badge ch-badge-amber">Needs review</span>}
-          {demo && <span className="ch-badge ch-record-demo-badge">Demo record</span>}
+        <div className="ch-record-toolbar-actions" aria-label="Record actions">
+          <button className="ch-btn ch-btn-secondary" onClick={() => setEditing(true)}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
+            Edit details
+          </button>
+          <button className="ch-btn ch-btn-primary" onClick={onShare}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4m0-11-6.8 4"/></svg>
+            Share records
+          </button>
         </div>
       </header>
 
-      <div className="ch-record-workspace-toolbar">
-        <div className="ch-record-storage-status">
-          <span className="ch-record-status-dot" />
-          <span>Share your health records with your care team</span>
-        </div>
-        <div className="ch-record-toolbar-actions">
-        <button className="ch-btn ch-btn-secondary" onClick={() => setEditing(true)}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
-          Edit details
-        </button>
-        <button className="ch-btn ch-btn-primary" onClick={onShare}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4m0-11-6.8 4"/></svg>
-          Share records
-        </button>
-        </div>
-      </div>
-
-      <section className="ch-record-report-card" aria-label="Record reports">
+      {reportFiles.length > 0 && <section className="ch-record-report-card" aria-label="Record reports">
         <div className="ch-record-report-topline">
-          <div>
-            <p className="ch-record-section-kicker">Record reports</p>
-            <h2>Extracted data and original report</h2>
+          <p className="ch-record-section-kicker">Reports</p>
+          <div className="ch-record-report-actions">
+            <span className="ch-record-file-count"><FileGlyph size={14}/>{reportFiles.length} {reportFiles.length === 1 ? 'file' : 'files'}</span>
+            <button type="button" className="ch-btn ch-btn-secondary ch-btn-sm" onClick={() => reportInputRef.current?.click()}>
+              <FileGlyph size={14}/> Add related files
+            </button>
+            <input ref={reportInputRef} hidden type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={handleRelatedFiles} aria-label="Add related medical reports" />
           </div>
-          <span className="ch-record-file-count"><FileGlyph size={14}/>{record.files} {record.files === 1 ? 'file' : 'files'} listed</span>
         </div>
-
-        <div className="ch-record-report-tabs" role="tablist" aria-label="Report views">
-          {([['extracted', 'Extracted data'], ['original', 'Original report']] as const).map(([key, label]) => (
-            <button key={key} id={'report-tab-' + key} type="button" role="tab" aria-selected={activeReport === key} aria-controls="report-view-panel" tabIndex={activeReport === key ? 0 : -1}
-              className={'ch-record-report-tab' + (activeReport === key ? ' is-active' : '')}
-              onClick={() => setActiveReport(key)}
-              onKeyDown={event => {
-                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return
-                event.preventDefault()
-                const next = event.key === 'Home' ? 'extracted' : event.key === 'End' ? 'original' : key === 'extracted' ? 'original' : 'extracted'
-                setActiveReport(next)
-                document.getElementById('report-tab-' + next)?.focus()
-              }}>{label}</button>
-          ))}
+        {uploadFeedback && <p className="ch-related-upload-feedback" role="status">{uploadFeedback}</p>}
+        <div className="ch-record-report-tabs" role="group" aria-label="Report view">
+          <button type="button" aria-pressed={activeReportTab === 'extracted'} className={`ch-record-report-tab${activeReportTab === 'extracted' ? ' is-active' : ''}`} onClick={() => setActiveReportTab('extracted')}>Extracted data</button>
+          <button type="button" aria-pressed={activeReportTab === 'original'} className={`ch-record-report-tab${activeReportTab === 'original' ? ' is-active' : ''}`} onClick={() => setActiveReportTab('original')}>Original report</button>
         </div>
-        <div id="report-view-panel" role="tabpanel" aria-labelledby={'report-tab-' + activeReport} className="ch-record-report-panel">
-          {activeReport === 'extracted' ? <div className="ch-record-text-report">
-            <div className="ch-record-report-inline-head ch-summary-head">
-              <div><h3>Extracted data</h3><span>{demo ? 'Fictional sample data' : 'From the report text'}</span></div>
-              <button className="ch-btn ch-btn-secondary ch-btn-sm" onClick={downloadExtracted} disabled={!record.ocrText}>Download data</button>
-            </div>
-            {record.ocrText && Object.values(clinicalData).some(entries => entries.length > 0) ? (
-              <div className="ch-clinical-grid">
-                {clinicalSections.filter(section => clinicalData[section.key].length > 0).map(section => (
-                  <ClinicalSummaryCard key={section.key} title={section.title} sectionKey={section.key} entries={clinicalData[section.key]} />
-                ))}
-              </div>
-            ) : <div className="ch-clinical-empty-state">No report details available to summarize yet.</div>}
-            <p className="ch-clinical-note">Check the summary against the original report.</p>
-          </div> : <OriginalReportPane record={record} onUpdate={onUpdate} />}
-        </div>
-      </section>
-
-      <section className="ch-record-processing-card" aria-label="Record processing status">
-        <div><span className="ch-record-section-kicker">Processing</span><h2>How these reports become available</h2></div>
-        <ol>
-          <li className="is-current"><span>01</span><div><strong>Original report</strong><small>{demo ? 'No source file attached' : 'Waiting for secure cloud storage'}</small></div></li>
-          <li><span>02</span><div><strong>Extracted data</strong><small>Values will need user review</small></div></li>
-        </ol>
-      </section>
+        {activeReportTab === 'extracted' ? <div className="ch-record-report-panel" aria-live="polite" aria-label="Extracted data">
+          <div className="ch-record-report-inline-head ch-summary-head">
+            <div><span>Fields grouped by source file</span></div>
+            <button className="ch-btn ch-btn-secondary ch-btn-sm" onClick={downloadExtracted} disabled={!reportFiles.some((file) => file.ocrText?.trim())}>Save as PDF</button>
+          </div>
+          {demo && <div className="ch-record-report-notice"><strong>Fictional example · preview only</strong><span>This is not a real patient report or medical advice.</span></div>}
+          {exportFeedback && <p className="ch-related-upload-feedback" role="alert">{exportFeedback}</p>}
+          <div className="ch-extracted-report-list">
+            {extractedReports.map(({ file, sections }) => {
+              const hasData = sections.some(block => block.entries.length > 0)
+              return <section className="ch-extracted-report-source" key={file.id} aria-label={`Extracted data from ${file.name}`}>
+                <header className="ch-extracted-report-source-head">
+                  <div><h3>{file.name}</h3><time dateTime={file.uploadedAt}>Uploaded {formatUploadTime(file.uploadedAt)}</time></div>
+                  <span className={`ch-report-file-status is-${file.extractionStatus}`}>{file.extractionStatus === 'ready' ? 'Data ready' : file.extractionStatus === 'failed' ? 'OCR failed' : 'Waiting for OCR'}</span>
+                </header>
+                {hasData ? <div className="ch-clinical-grid">
+                  {sections.map(block => (
+                    <ClinicalSummaryCard key={`${file.id}-${block.key}`} title={block.title} sectionKey={clinicalSections.find(section => section.key === block.key)?.key} entries={block.entries} />
+                  ))}
+                </div> : <div className="ch-extraction-pending" role="status"><span className="ch-extraction-pending-mark" aria-hidden="true"><FileGlyph size={19}/></span><div><strong>{file.extractionStatus === 'failed' ? 'OCR could not read this file' : file.extractionStatus === 'ready' ? 'No report details found' : 'Waiting for OCR'}</strong><p>{file.extractionStatus === 'failed' ? 'Check the file is clear and readable before trying again.' : file.extractionStatus === 'ready' ? 'The file was processed, but no readable report details were found.' : 'This file is attached. Its extracted details will appear here after the OCR service is connected.'}</p></div></div>}
+              </section>
+            })}
+          </div>
+          {reportFiles.some(file => file.ocrText?.trim()) && <p className="ch-clinical-note">Compare extracted details with the original reports before relying on them.</p>}
+        </div> : <div className="ch-record-report-panel" aria-live="polite" aria-label="Original report">
+          {selectedReport && <OriginalReportPane reports={reportFiles} selectedReport={selectedReport} onSelectReport={setSelectedReportId} />}
+        </div>}
+      </section>}
       {editing && <EditRecordDialog record={record} onClose={() => setEditing(false)} onSave={(updated) => { onUpdate(updated); setEditing(false) }} />}
     </main>
   )
@@ -460,7 +583,7 @@ export function ShareRecordDialog({ record, onClose }: { record: RecordWorkspace
     <div className="ch-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose() }} role="dialog" aria-modal="true" aria-labelledby="ch-share-dialog-title">
       <div className="ch-modal ch-share-record-modal">
         <div className="ch-modal-header">
-          <div><p className="ch-record-section-kicker">Secure sharing</p><h2 className="ch-modal-title" id="ch-share-dialog-title">Share this record</h2></div>
+          <div><p className="ch-record-section-kicker">Record sharing</p><h2 className="ch-modal-title" id="ch-share-dialog-title">Share this record</h2></div>
           <button className="ch-modal-close" onClick={onClose} aria-label="Close share dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button>
         </div>
         <div className="ch-share-record-summary"><span className="ch-share-record-file"><FileGlyph size={17}/></span><div><strong>{record.reason}</strong><span>{record.hospital} · {record.date}</span></div></div>
