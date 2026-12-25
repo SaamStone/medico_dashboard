@@ -53,6 +53,14 @@ export default function DashboardPage() {
   const [savedDoctorIds, setSavedDoctorIds] = useState<string[]>([])
   const [recordOverrides, setRecordOverrides] = useState<Record<string, Partial<RecordWorkspaceItem>>>({})
   const [uploadedRecords, setUploadedRecords] = useState<RecordWorkspaceItem[]>([])
+  const [deletedRecordIds, setDeletedRecordIds] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return []
+    try {
+      const saved = window.localStorage.getItem('chraka-deleted-record-ids')
+      const parsed: unknown = saved ? JSON.parse(saved) : []
+      return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
+    } catch { return [] }
+  })
 
   // Record workspace and secure-share dialog state
   const [viewingRecord, setViewingRecord] = useState<RecordWorkspaceItem | null>(null)
@@ -61,6 +69,10 @@ export default function DashboardPage() {
   // Banner slide state — read-only on client, synced live with Founders Dashboard
   const [recordsSlides, setRecordsSlides] = useState<BannerSlide[]>(INITIAL_RECORDS_SLIDES)
   const [doctorsSlides, setDoctorsSlides] = useState<BannerSlide[]>(INITIAL_DOCTORS_SLIDES)
+
+  useEffect(() => {
+    try { window.localStorage.setItem('chraka-deleted-record-ids', JSON.stringify(deletedRecordIds)) } catch { /* storage may be unavailable */ }
+  }, [deletedRecordIds])
 
   useEffect(() => {
     // Defer local-storage hydration until after this effect completes to avoid
@@ -137,6 +149,7 @@ export default function DashboardPage() {
 
   // Open a dedicated record page and remember the page to return to.
   const viewRecord = useCallback((recordId: string) => {
+    if (deletedRecordIds.includes(recordId)) return
     const rec = [...uploadedRecords, ...RECORDS, ...FAMILY_RECORDS, ...PRESCRIPTIONS].find(r => r.id === recordId)
     if (rec) {
       setRecordReturnPage(activePage)
@@ -145,7 +158,7 @@ export default function DashboardPage() {
       document.querySelector('.ch-content-area')?.scrollTo({ top: 0 })
       window.scrollTo({ top: 0 })
     }
-  }, [activePage, recordOverrides, uploadedRecords])
+  }, [activePage, deletedRecordIds, recordOverrides, uploadedRecords])
 
   const backFromRecord = useCallback(() => {
     setViewingRecord(null)
@@ -191,9 +204,10 @@ export default function DashboardPage() {
 
   // Open the share configuration. A real link is created only after secure cloud storage is connected.
   const shareRecord = useCallback((recordId: string) => {
+    if (deletedRecordIds.includes(recordId)) return
     const rec = [...uploadedRecords, ...RECORDS, ...FAMILY_RECORDS, ...PRESCRIPTIONS].find(r => r.id === recordId)
     if (rec) setSharingRecord({ ...rec, ...recordOverrides[recordId] })
-  }, [recordOverrides, uploadedRecords])
+  }, [deletedRecordIds, recordOverrides, uploadedRecords])
 
   const toggleSavedDoctor = useCallback((doctorId: string) => {
     setSavedDoctorIds((current) => current.includes(doctorId)
@@ -206,7 +220,48 @@ export default function DashboardPage() {
     setViewingRecord(record)
   }, [])
 
-  const addUploadedFiles = useCallback((files: File[]) => {
+  const deleteRecord = useCallback((recordId: string) => {
+    const record = [...uploadedRecords, ...RECORDS, ...FAMILY_RECORDS, ...PRESCRIPTIONS].find((item) => item.id === recordId)
+    if (record) getRecordReportFiles({ ...record, ...recordOverrides[recordId] }).forEach((file) => {
+      if (file.url.startsWith('blob:')) URL.revokeObjectURL(file.url)
+    })
+    setUploadedRecords((current) => current.filter((item) => item.id !== recordId))
+    setRecordOverrides((current) => {
+      const next = { ...current }
+      delete next[recordId]
+      return next
+    })
+    setDeletedRecordIds((current) => {
+      return current.includes(recordId) ? current : [...current, recordId]
+    })
+    setViewingRecord(null)
+    setActivePage(recordReturnPage)
+  }, [recordOverrides, recordReturnPage, uploadedRecords])
+
+  const deleteRelatedFile = useCallback((recordId: string, reportId: string) => {
+    const source = [...uploadedRecords, ...RECORDS, ...FAMILY_RECORDS, ...PRESCRIPTIONS].find((item) => item.id === recordId)
+    if (!source) return
+    const current = { ...source, ...recordOverrides[recordId] }
+    const reports = getRecordReportFiles(current)
+    const removed = reports.find((file) => file.id === reportId)
+    if (!removed) return
+    if (removed.url.startsWith('blob:')) URL.revokeObjectURL(removed.url)
+    const remaining = reports.filter((file) => file.id !== reportId)
+    const updated: RecordWorkspaceItem = {
+      ...current,
+      originalReports: remaining,
+      files: remaining.length,
+      originalReportUrl: remaining[0]?.url,
+      originalReportType: remaining[0]?.type,
+      originalReportName: remaining[0]?.name,
+      originalReportUploadedAt: remaining[0]?.uploadedAt,
+      ocrText: remaining[0]?.ocrText,
+    }
+    setRecordOverrides((previous) => ({ ...previous, [recordId]: updated }))
+    setViewingRecord(updated)
+  }, [recordOverrides, uploadedRecords])
+
+  const addUploadedFiles = useCallback((files: File[], personName: string, category: string) => {
     const added: RecordWorkspaceItem[] = files.map((file) => {
       const name = file.name.replace(/\.[^.]+$/, '')
       const uploadedAt = new Date().toISOString()
@@ -220,7 +275,7 @@ export default function DashboardPage() {
       }
       return {
         id: `upload-${crypto.randomUUID()}`,
-        category: /lab|blood|test|glucose/i.test(name) ? 'lab' : 'hospital',
+        category,
         reason: name || file.name,
         hospital: 'Uploaded report',
         date: new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date()),
@@ -230,6 +285,7 @@ export default function DashboardPage() {
         originalReportType: reportFile.type,
         originalReportName: file.name,
         originalReportUploadedAt: uploadedAt,
+        personName,
       }
     })
     setUploadedRecords(current => [...added, ...current])
@@ -264,20 +320,6 @@ export default function DashboardPage() {
     return addedReports
   }, [recordOverrides, uploadedRecords])
 
-  // "Add record" button shown in TopHeader only on Records page
-  const addRecordBtn = activePage === 'Records' ? (
-    <button
-      className="ch-btn ch-btn-primary"
-      style={{ height: 38, padding: '0 18px', fontSize: 13 }}
-      onClick={() => setShowAddRecord(true)}
-    >
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-        <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-      </svg>
-      Add record
-    </button>
-  ) : undefined
-
   return (
     <div className="chraka">
       <Sidebar
@@ -294,7 +336,6 @@ export default function DashboardPage() {
           onSearchChange={setSectionSearch}
           onSelectSearchItem={handleSelectSearchItem}
           onNavigate={navigate}
-          action={addRecordBtn}
         />
 
         <div className="ch-content-area">
@@ -305,9 +346,11 @@ export default function DashboardPage() {
               slides={recordsSlides}
               externalShowModal={showAddRecord}
               onExternalModalClose={() => setShowAddRecord(false)}
+              onAddRecordClick={() => setShowAddRecord(true)}
               searchQuery={sectionSearch}
               onClearSearch={() => setSectionSearch('')}
               recordOverrides={recordOverrides}
+              deletedRecordIds={deletedRecordIds}
               uploadedRecords={uploadedRecords}
               onAddFiles={addUploadedFiles}
             />
@@ -319,6 +362,9 @@ export default function DashboardPage() {
               slides={recordsSlides}
               familyMemberName={familyRecordsMember}
               recordOverrides={recordOverrides}
+              deletedRecordIds={deletedRecordIds}
+              uploadedRecords={uploadedRecords}
+              onAddFiles={addUploadedFiles}
               onBackToAllRecords={() => { setFamilyRecordsMember(null); setActivePage('Family') }}
             />
           )}
@@ -329,6 +375,8 @@ export default function DashboardPage() {
               onShare={() => shareRecord(viewingRecord.id)}
               onUpdate={updateRecord}
               onAddReports={(files) => addRelatedFiles(viewingRecord.id, files)}
+              onDeleteRecord={() => deleteRecord(viewingRecord.id)}
+              onDeleteReport={(reportId) => deleteRelatedFile(viewingRecord.id, reportId)}
               backLabel={recordReturnPage === 'family-records' && familyRecordsMember ? `Back to ${familyRecordsMember}’s records` : recordReturnPage === 'History' ? 'Back to consultation history' : 'Back to records'}
             />
           )}
@@ -364,7 +412,7 @@ export default function DashboardPage() {
               plan={CURRENT_PLAN}
               onNavigate={navigate}
               externalSearchAction={aiSearchAction}
-              records={[...uploadedRecords, ...RECORDS, ...FAMILY_RECORDS, ...PRESCRIPTIONS].map((record) => ({
+              records={[...uploadedRecords, ...RECORDS, ...FAMILY_RECORDS, ...PRESCRIPTIONS].filter((record) => !deletedRecordIds.includes(record.id)).map((record) => ({
                 ...record,
                 ...recordOverrides[record.id],
               }))}
@@ -385,6 +433,7 @@ export default function DashboardPage() {
               onViewDoctor={viewDoctor}
               searchQuery={sectionSearch}
               onSearchQueryChange={setSectionSearch}
+              deletedRecordIds={deletedRecordIds}
             />
           )}
           {activePage === 'profile'       && <ProfilePage plan={CURRENT_PLAN} onNavigate={navigate} />}

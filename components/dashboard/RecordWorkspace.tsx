@@ -245,20 +245,25 @@ function OriginalReportPane({
   reports,
   selectedReport,
   onSelectReport,
+  onDeleteReport,
 }: {
   reports: RecordReportFile[]
   selectedReport: RecordReportFile
   onSelectReport: (id: string) => void
+  onDeleteReport: (report: RecordReportFile) => void
 }) {
   return (
     <div className="ch-original-pane" aria-label="Original report">
       <div className="ch-original-report-layout">
         <div className="ch-original-file-list" aria-label="Uploaded report files">
-          {reports.map((report) => <button key={report.id} type="button" className={`ch-original-file-item${selectedReport.id === report.id ? ' is-selected' : ''}`} aria-pressed={selectedReport.id === report.id} onClick={() => onSelectReport(report.id)}>
-            <span className="ch-original-file-name">{report.name}</span>
-            <span className="ch-original-file-time">Added {formatUploadTime(report.uploadedAt)}</span>
-            <span className={`ch-report-file-status is-${report.extractionStatus}`}>{report.extractionStatus === 'ready' ? 'Data ready' : report.extractionStatus === 'failed' ? 'OCR failed' : 'Waiting for OCR'}</span>
-          </button>)}
+          {reports.map((report) => <div className="ch-original-file-entry" key={report.id}>
+            <button type="button" className={`ch-original-file-item${selectedReport.id === report.id ? ' is-selected' : ''}`} aria-pressed={selectedReport.id === report.id} onClick={() => onSelectReport(report.id)}>
+              <span className="ch-original-file-name">{report.name}</span>
+              <span className="ch-original-file-time">Added {formatUploadTime(report.uploadedAt)}</span>
+              <span className={`ch-report-file-status is-${report.extractionStatus}`}>{report.extractionStatus === 'ready' ? 'Data ready' : report.extractionStatus === 'failed' ? 'OCR failed' : 'Waiting for OCR'}</span>
+            </button>
+            <button type="button" className="ch-delete-report-btn" aria-label={`Delete original report ${report.name}`} title="Delete this file and its extracted data" onClick={() => onDeleteReport(report)}>Delete file</button>
+          </div>)}
         </div>
         <div className="ch-original-preview-column">
           <div className="ch-original-pane-head">
@@ -337,6 +342,8 @@ export function RecordWorkspace({
   onShare,
   onUpdate,
   onAddReports,
+  onDeleteRecord,
+  onDeleteReport,
   backLabel = 'Back to records',
 }: {
   record: RecordWorkspaceItem
@@ -344,6 +351,8 @@ export function RecordWorkspace({
   onShare: () => void
   onUpdate: (record: RecordWorkspaceItem) => void
   onAddReports: (files: File[]) => RecordReportFile[]
+  onDeleteRecord: () => void
+  onDeleteReport: (reportId: string) => void
   backLabel?: string
 }) {
   const [editing, setEditing] = useState(false)
@@ -351,7 +360,9 @@ export function RecordWorkspace({
   const [selectedReportId, setSelectedReportId] = useState('')
   const [uploadFeedback, setUploadFeedback] = useState('')
   const [exportFeedback, setExportFeedback] = useState('')
+  const [actionsOpen, setActionsOpen] = useState(false)
   const reportInputRef = useRef<HTMLInputElement>(null)
+  const actionsRef = useRef<HTMLDivElement>(null)
   const demo = !!record.demoRecord
   const reportFiles = useMemo(() => getRecordReportFiles(record), [record])
   const selectedReport = reportFiles.find((file) => file.id === selectedReportId) || reportFiles[0]
@@ -415,6 +426,25 @@ export function RecordWorkspace({
     }
   }
 
+  const removeReport = (report: RecordReportFile) => {
+    if (!window.confirm(`Delete “${report.name}” and its extracted data from this record?`)) return
+    onDeleteReport(report.id)
+    const remaining = reportFiles.filter((item) => item.id !== report.id)
+    setSelectedReportId(remaining[0]?.id || '')
+  }
+
+  const removeRecord = () => {
+    if (!window.confirm(`Delete “${record.reason}” and all its uploaded reports and extracted data from your dashboard? This cannot be undone.`)) return
+    setActionsOpen(false)
+    onDeleteRecord()
+  }
+
+  const openPdf = () => {
+    setActionsOpen(false)
+    setActiveReportTab('extracted')
+    downloadExtracted()
+  }
+
   return (
     <main className="ch-page ch-record-detail-page ch-record-workspace">
       <button className="ch-record-detail-back" onClick={onBack}>
@@ -428,16 +458,38 @@ export function RecordWorkspace({
           <p className="ch-page-subtitle">{record.personName ? `${record.personName} · ` : ''}{record.hospital} · {record.date}{record.time ? ` · ${record.time}` : ''}{record.doctor ? ` · ${record.doctor}` : ''}</p>
         </div>
         <div className="ch-record-toolbar-actions" aria-label="Record actions">
-          <button className="ch-btn ch-btn-secondary" onClick={() => setEditing(true)}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
-            Edit details
-          </button>
-          <button className="ch-btn ch-btn-primary" onClick={onShare}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4m0-11-6.8 4"/></svg>
-            Share records
-          </button>
+          <div className="ch-record-actions-menu" ref={actionsRef} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setActionsOpen(false) }} onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              setActionsOpen(false)
+              actionsRef.current?.querySelector<HTMLButtonElement>('.ch-record-actions-trigger')?.focus()
+              return
+            }
+            if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+            event.preventDefault()
+            if (!actionsOpen) {
+              setActionsOpen(true)
+              window.requestAnimationFrame(() => actionsRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus())
+              return
+            }
+            const items = Array.from(actionsRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') || [])
+            const currentIndex = items.indexOf(event.target as HTMLButtonElement)
+            const nextIndex = currentIndex < 0 ? 0 : (currentIndex + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length
+            items[nextIndex]?.focus()
+          }}>
+            <button type="button" className="ch-btn ch-btn-secondary ch-record-actions-trigger" aria-label="More record actions" aria-haspopup="menu" aria-expanded={actionsOpen} onClick={() => setActionsOpen((open) => !open)}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+            </button>
+            {actionsOpen && <div className="ch-record-actions-popover" role="menu" aria-label="Record actions">
+              <button type="button" role="menuitem" onClick={() => { setActionsOpen(false); setEditing(true) }}>Edit details</button>
+              <button type="button" role="menuitem" onClick={() => { setActionsOpen(false); onShare() }}>Share records</button>
+              <button type="button" role="menuitem" onClick={openPdf} disabled={!reportFiles.some((file) => file.ocrText?.trim())} title={!reportFiles.some((file) => file.ocrText?.trim()) ? 'Available after report text has been extracted' : undefined}>Save as PDF</button>
+              <div className="ch-record-actions-divider" role="separator" />
+              <button type="button" role="menuitem" className="is-danger" onClick={removeRecord}>Delete record</button>
+            </div>}
+          </div>
         </div>
       </header>
+      {exportFeedback && <p className="ch-related-upload-feedback" role="alert">{exportFeedback}</p>}
 
       {reportFiles.length > 0 && <section className="ch-record-report-card" aria-label="Record reports">
         <div className="ch-record-report-topline">
@@ -458,10 +510,8 @@ export function RecordWorkspace({
         {activeReportTab === 'extracted' ? <div className="ch-record-report-panel" aria-live="polite" aria-label="Extracted data">
           <div className="ch-record-report-inline-head ch-summary-head">
             <div><span>Fields grouped by source file</span></div>
-            <button className="ch-btn ch-btn-secondary ch-btn-sm" onClick={downloadExtracted} disabled={!reportFiles.some((file) => file.ocrText?.trim())}>Save as PDF</button>
           </div>
           {demo && <div className="ch-record-report-notice"><strong>Fictional example · preview only</strong><span>This is not a real patient report or medical advice.</span></div>}
-          {exportFeedback && <p className="ch-related-upload-feedback" role="alert">{exportFeedback}</p>}
           <div className="ch-extracted-report-list">
             {extractedReports.map(({ file, sections }) => {
               const hasData = sections.some(block => block.entries.length > 0)
@@ -480,7 +530,7 @@ export function RecordWorkspace({
           </div>
           {reportFiles.some(file => file.ocrText?.trim()) && <p className="ch-clinical-note">Compare extracted details with the original reports before relying on them.</p>}
         </div> : <div className="ch-record-report-panel" aria-live="polite" aria-label="Original report">
-          {selectedReport && <OriginalReportPane reports={reportFiles} selectedReport={selectedReport} onSelectReport={setSelectedReportId} />}
+          {selectedReport && <OriginalReportPane reports={reportFiles} selectedReport={selectedReport} onSelectReport={setSelectedReportId} onDeleteReport={removeReport} />}
         </div>}
       </section>}
       {editing && <EditRecordDialog record={record} onClose={() => setEditing(false)} onSave={(updated) => { onUpdate(updated); setEditing(false) }} />}

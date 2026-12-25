@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { RECORDS, FAMILY_RECORDS, PRESCRIPTIONS, STORAGE_USED_GB, STORAGE_TOTAL_GB } from '@/components/dashboard/data'
+import { RECORDS, FAMILY_RECORDS, FAMILY_MEMBERS, OWNER, PRESCRIPTIONS, STORAGE_USED_GB, STORAGE_TOTAL_GB } from '@/components/dashboard/data'
 import type { BannerSlide } from '@/components/dashboard/data'
 import Banner from '@/components/dashboard/Banner'
 import { matchesTokens } from '@/components/dashboard/searchIndex'
@@ -18,14 +18,16 @@ interface RecordsPageProps {
   onShareRecord: (recordId: string) => void
   externalShowModal?: boolean
   onExternalModalClose?: () => void
+  onAddRecordClick?: () => void
   familyMemberName?: string | null
   onBackToAllRecords?: () => void
   slides: BannerSlide[]
   searchQuery?: string
   onClearSearch?: () => void
   recordOverrides?: Record<string, Partial<RecordWorkspaceItem>>
+  deletedRecordIds?: string[]
   uploadedRecords?: RecordWorkspaceItem[]
-  onAddFiles?: (files: File[]) => void
+  onAddFiles?: (files: File[], personName: string, category: string) => void
 }
 
 // ─── Thumbnail colour map (by category) ──────────────────────────────────────
@@ -193,6 +195,7 @@ function RowSection({
   needsReviewAll = false,
   onViewRecord,
   onShareRecord,
+  onAddRecordClick,
 }: {
   title: string
   records: AnyRecordEntry[]
@@ -201,6 +204,7 @@ function RowSection({
   needsReviewAll?: boolean
   onViewRecord: (id: string) => void
   onShareRecord: (id: string) => void
+  onAddRecordClick?: () => void
 }) {
   if (records.length === 0) return null
 
@@ -211,6 +215,14 @@ function RowSection({
           <h2 className="ch-row-title">{title}</h2>
           <p className="ch-row-sub">{records.length} record{records.length !== 1 ? 's' : ''}</p>
         </div>
+        {onAddRecordClick && (
+          <button type="button" className="ch-btn ch-btn-primary ch-row-add-record" onClick={onAddRecordClick}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            Add record
+          </button>
+        )}
       </div>
       <div className={`ch-row-scroll${grid ? ' ch-record-grid' : ''}`}>
         {records.map((rec, idx) => (
@@ -230,8 +242,10 @@ function RowSection({
 
 // ─── Add Record Modal ─────────────────────────────────────────────────────────
 
-function AddRecordModal({ onClose, onAddFiles }: { onClose: () => void; onAddFiles: (files: File[]) => void }) {
+function AddRecordModal({ onClose, onAddFiles }: { onClose: () => void; onAddFiles: (files: File[], personName: string, category: string) => void }) {
   const [mode, setMode] = useState<'choose' | 'upload' | 'camera'>('choose')
+  const [recordOwner, setRecordOwner] = useState(OWNER.name)
+  const [recordCategory, setRecordCategory] = useState('hospital')
   const [dragging, setDragging] = useState(false)
   const [selectedFiles, setSelectedFiles] = useState<File[]>([])
   const [uploadNotice, setUploadNotice] = useState('')
@@ -338,6 +352,30 @@ function AddRecordModal({ onClose, onAddFiles }: { onClose: () => void; onAddFil
             <div className="ch-record-cloud-notice" role="status">
               Add reports and scans for this dashboard session. The original files will appear in each record’s Original report tab.
             </div>
+            <label style={{ display: 'grid', gap: 8, marginBottom: 18, color: 'var(--text-primary)', fontSize: 13, fontWeight: 600 }}>
+              Save records to
+              <select
+                value={recordOwner}
+                onChange={(event) => setRecordOwner(event.target.value)}
+                style={{ width: '100%', minHeight: 44, padding: '0 12px', border: '1px solid var(--ch-border)', borderRadius: 9, background: 'var(--bg-card)', color: 'var(--text-primary)', font: 'inherit' }}
+              >
+                <option value={OWNER.name}>My records ({OWNER.name})</option>
+                {FAMILY_MEMBERS.map((member) => <option key={member.id} value={member.name}>{member.name} ({member.relationship})</option>)}
+              </select>
+            </label>
+            <label style={{ display: 'grid', gap: 8, marginBottom: 18, color: 'var(--text-primary)', fontSize: 13, fontWeight: 600 }}>
+              Save as
+              <select
+                value={recordCategory}
+                onChange={(event) => setRecordCategory(event.target.value)}
+                style={{ width: '100%', minHeight: 44, padding: '0 12px', border: '1px solid var(--ch-border)', borderRadius: 9, background: 'var(--bg-card)', color: 'var(--text-primary)', font: 'inherit' }}
+              >
+                <option value="hospital">Health check-up</option>
+                <option value="eye">Eye or lens</option>
+                <option value="lab">Lab report</option>
+                <option value="other">Other record</option>
+              </select>
+            </label>
             {/* Drag/drop zone */}
             <div
               onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
@@ -421,7 +459,7 @@ function AddRecordModal({ onClose, onAddFiles }: { onClose: () => void; onAddFil
               <button className="ch-btn ch-btn-secondary" onClick={onClose}>Cancel</button>
               <button className="ch-btn ch-btn-primary"
                 disabled={selectedFiles.length === 0}
-                onClick={() => { if (selectedFiles.length > 0) onAddFiles(selectedFiles) }}>
+                onClick={() => { if (selectedFiles.length > 0) onAddFiles(selectedFiles, recordOwner, recordCategory) }}>
                 {selectedFiles.length > 0 ? `Save ${selectedFiles.length} file${selectedFiles.length !== 1 ? 's' : ''}` : 'Select files first'}
               </button>
             </div>
@@ -464,12 +502,14 @@ export default function RecordsPage({
   onShareRecord,
   externalShowModal,
   onExternalModalClose,
+  onAddRecordClick,
   familyMemberName = null,
   onBackToAllRecords,
   slides,
   searchQuery = '',
   onClearSearch,
   recordOverrides,
+  deletedRecordIds = [],
   uploadedRecords = [],
   onAddFiles,
 }: RecordsPageProps) {
@@ -487,12 +527,14 @@ export default function RecordsPage({
   const matchesRecord = (r: AnyRecordEntry) =>
     matchesTokens(`${r.hospital} ${r.doctor} ${r.reason} ${r.date} ${r.category}`, searchQuery)
 
-  const sorted = [...uploadedRecords, ...RECORDS].map((record) => ({ ...record, ...recordOverrides?.[record.id] }))
+  const sorted = [...uploadedRecords, ...RECORDS].filter((record) => !deletedRecordIds.includes(record.id)).map((record) => ({ ...record, ...recordOverrides?.[record.id] }))
+    .filter((record) => !record.personName || record.personName === OWNER.name)
     .filter(matchesRecord)
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
 
-  const filteredPrescriptions = PRESCRIPTIONS.map((record) => ({ ...record, ...recordOverrides?.[record.id] })).filter(matchesRecord)
-  const familyMemberRecords = FAMILY_RECORDS
+  const filteredPrescriptions = PRESCRIPTIONS.filter((record) => !deletedRecordIds.includes(record.id)).map((record) => ({ ...record, ...recordOverrides?.[record.id] })).filter(matchesRecord)
+  const familyMemberRecords = [...FAMILY_RECORDS, ...uploadedRecords]
+    .filter((record) => !deletedRecordIds.includes(record.id))
     .map((record) => ({ ...record, ...recordOverrides?.[record.id] }))
     .filter(record => record.personName === familyMemberName)
 
@@ -501,6 +543,7 @@ export default function RecordsPage({
   const labReports      = sorted.filter((r) => r.category === 'lab')
   const dental          = sorted.filter((r) => r.category === 'dental')
   const eyeAndLens      = sorted.filter((r) => r.category === 'eye')
+  const otherRecords    = sorted.filter((r) => r.category === 'other')
   const totalMatches    = sorted.length + filteredPrescriptions.length
 
   return (
@@ -528,11 +571,7 @@ export default function RecordsPage({
         {/* Banner — straight after top header, no search bar */}
         <div style={{ marginBottom: 0 }}>
           <Banner slides={slides} />
-          <p className="ch-banner-privacy">
-            Advertisements are not targeted using your medical data.
-          </p>
         </div>
-
         {/* Active Records filter status */}
         {searchQuery.trim() && (
           <div style={{ marginTop: 24, display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -568,6 +607,7 @@ export default function RecordsPage({
           featuredFirst
           onViewRecord={onViewRecord}
           onShareRecord={onShareRecord}
+          onAddRecordClick={onAddRecordClick}
         />
 
         <RowSection
@@ -604,11 +644,18 @@ export default function RecordsPage({
           onViewRecord={onViewRecord}
           onShareRecord={onShareRecord}
         />
+
+        <RowSection
+          title="Other records"
+          records={otherRecords}
+          onViewRecord={onViewRecord}
+          onShareRecord={onShareRecord}
+        />
         </>}
       </div>
 
       {/* Add Record Modal */}
-      {showModal && <AddRecordModal onClose={() => setShowModal(false)} onAddFiles={files => { onAddFiles?.(files); setShowModal(false) }} />}
+      {showModal && <AddRecordModal onClose={() => setShowModal(false)} onAddFiles={(files, personName, category) => { onAddFiles?.(files, personName, category); setShowModal(false) }} />}
     </>
   )
 }

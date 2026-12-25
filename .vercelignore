@@ -1,0 +1,6 @@
+.env*
+.venv-medgemma/
+.next/
+node_modules/
+.dashboard-dev.log
+.dashboard-dev.err.log

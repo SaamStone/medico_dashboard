@@ -219,9 +219,6 @@ export default function DoctorsPage({ onViewDoctor, slides, searchQuery = '', on
       {/* Banner */}
       <div style={{ marginTop: 0 }}>
         <Banner slides={slides} />
-        <p className="ch-banner-privacy">
-          Advertisements are not targeted using your medical data.
-        </p>
       </div>
 
       {filteredDoctors.length === 0 && (

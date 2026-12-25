@@ -8,15 +8,15 @@ interface HistoryPageProps {
   onViewDoctor: (doctorId: string) => void
   searchQuery?: string
   onSearchQueryChange?: (q: string) => void
+  deletedRecordIds?: string[]
 }
-
-const confirmed = HISTORY_ENTRIES.filter(e => !e.needsReview)
 
 export default function HistoryPage({
   onViewRecord,
   onViewDoctor,
   searchQuery = '',
   onSearchQueryChange,
+  deletedRecordIds = [],
 }: HistoryPageProps) {
   const [selectedDoctor, setSelectedDoctor] = useState<typeof DOCTORS[0] | null>(null)
   const [localQuery, setLocalQuery] = useState('')
@@ -24,16 +24,18 @@ export default function HistoryPage({
 
   const activeQuery = onSearchQueryChange ? searchQuery : localQuery
   const setActiveQuery = onSearchQueryChange ?? setLocalQuery
+  const visibleHistory = HISTORY_ENTRIES.filter((entry) => !deletedRecordIds.includes(entry.recordId))
+  const confirmed = visibleHistory.filter((entry) => !entry.needsReview)
 
   const filtered = activeQuery.trim()
-    ? HISTORY_ENTRIES.filter((e) => {
+    ? visibleHistory.filter((e) => {
         const tokens = activeQuery.trim().toLowerCase().split(/\s+/).filter(Boolean)
         const haystack = `${e.hospital} ${e.reason} ${e.recordName} ${e.visitDate} ${e.addedOn} ${e.addedBy} ${e.doctor?.name ?? ''} ${e.doctor?.specialty.join(' ') ?? ''}`.toLowerCase()
         return tokens.every((t) => haystack.includes(t))
       })
-    : HISTORY_ENTRIES
+    : visibleHistory
 
-  const totalDoctors = new Set(HISTORY_ENTRIES.filter(e => e.doctor).map(e => e.doctor?.id)).size
+  const totalDoctors = new Set(visibleHistory.filter(e => e.doctor).map(e => e.doctor?.id)).size
 
   // Watch the content-area scroll container (not window)
   useEffect(() => {
@@ -216,7 +218,7 @@ export default function HistoryPage({
             <div style={{ fontSize: 13, color: 'var(--text-sec)', marginBottom: 20 }}>{selectedDoctor.location}</div>
 
             <h3 style={{ fontFamily: "'Cormorant Garamond','Lora',Georgia,serif", fontWeight: 600, fontSize: 18, color: 'var(--navy)', marginBottom: 14 }}>All visits</h3>
-            {HISTORY_ENTRIES.filter(e => e.doctor?.id === selectedDoctor.id).map(e => (
+            {visibleHistory.filter(e => e.doctor?.id === selectedDoctor.id).map(e => (
               <div key={e.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 0', borderBottom: '1px solid var(--ch-border)' }}>
                 <div>
                   <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--navy)' }}>{e.visitDate}</div>

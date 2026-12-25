@@ -15,6 +15,8 @@ export default function Banner({ slides, className = '' }: BannerProps) {
   const [muted, setMuted] = useState(true)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({})
+  const pointerStartRef = useRef<{ x: number; y: number; id: number } | null>(null)
+  const suppressClickRef = useRef(false)
 
   // Clamp current index when slides change
   useEffect(() => {
@@ -33,7 +35,6 @@ export default function Banner({ slides, className = '' }: BannerProps) {
 
   const next = useCallback(() => goTo(current + 1), [goTo, current])
   const prev = useCallback(() => goTo(current - 1), [goTo, current])
-
   const currentSlide = activeSlides[current]
 
   // Play only the active video slide and reset inactive ones
@@ -61,7 +62,8 @@ export default function Banner({ slides, className = '' }: BannerProps) {
       // Video slides advance cleanly onEnded
       return
     }
-    const ms = Math.max(2, currentSlide.durationSec ?? 5) * 1000
+    // Keep the dashboard ad rotation brisk while allowing manual swipe navigation.
+    const ms = 3 * 1000
     timerRef.current = setTimeout(() => {
       setCurrent((c) => (c + 1) % activeSlides.length)
     }, ms)
@@ -106,6 +108,30 @@ export default function Banner({ slides, className = '' }: BannerProps) {
       className={`ch-banner ${className}`}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
+      onPointerDown={(event) => {
+        if (event.button !== 0 || (event.target as HTMLElement).closest('button, a, iframe, video')) return
+        pointerStartRef.current = { x: event.clientX, y: event.clientY, id: event.pointerId }
+        event.currentTarget.setPointerCapture(event.pointerId)
+      }}
+      onPointerUp={(event) => {
+        const start = pointerStartRef.current
+        pointerStartRef.current = null
+        if (!start || start.id !== event.pointerId || activeSlides.length < 2) return
+        const dx = event.clientX - start.x
+        const dy = event.clientY - start.y
+        if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy) * 1.25) return
+        suppressClickRef.current = true
+        window.setTimeout(() => { suppressClickRef.current = false }, 0)
+        if (dx < 0) next()
+        else prev()
+      }}
+      onPointerCancel={() => { pointerStartRef.current = null }}
+      onClickCapture={(event) => {
+        if (!suppressClickRef.current) return
+        suppressClickRef.current = false
+        event.preventDefault()
+        event.stopPropagation()
+      }}
     >
       {activeSlides.map((slide, i) => {
         const isActive = i === current
@@ -246,41 +272,7 @@ export default function Banner({ slides, className = '' }: BannerProps) {
         )
       })}
 
-      {/* Left arrow */}
-      {activeSlides.length > 1 && (
-        <button
-          type="button"
-          className="ch-banner-arrow ch-banner-arrow-left"
-          onClick={(e) => {
-            e.stopPropagation()
-            prev()
-          }}
-          aria-label="Previous slide"
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="15 18 9 12 15 6" />
-          </svg>
-        </button>
-      )}
-
-      {/* Right arrow */}
-      {activeSlides.length > 1 && (
-        <button
-          type="button"
-          className="ch-banner-arrow ch-banner-arrow-right"
-          onClick={(e) => {
-            e.stopPropagation()
-            next()
-          }}
-          aria-label="Next slide"
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="9 18 15 12 9 6" />
-          </svg>
-        </button>
-      )}
-
-      {/* Pill indicators */}
+      {/* Slide switcher */}
       {activeSlides.length > 1 && (
         <div className="ch-banner-controls">
           {activeSlides.map((_, i) => (
@@ -297,6 +289,7 @@ export default function Banner({ slides, className = '' }: BannerProps) {
           ))}
         </div>
       )}
+
     </div>
   )
 }
