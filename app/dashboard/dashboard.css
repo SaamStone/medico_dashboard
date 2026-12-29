@@ -894,7 +894,41 @@
 .ch-doctor-photo-gradient {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, rgba(11,47,58,0.75) 0%, transparent 50%);
+  background: linear-gradient(to top, rgba(11,47,58,0.88) 0%, rgba(11,47,58,0.34) 55%, rgba(11,47,58,0.12) 100%);
+  pointer-events: none;
+}
+.ch-doctor-photo-actions {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+.ch-doctor-card:hover .ch-doctor-photo-actions,
+.ch-doctor-card:focus-within .ch-doctor-photo-actions {
+  opacity: 1;
+}
+.ch-doctor-photo-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.42);
+  background: rgba(11,47,58,0.58);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.ch-doctor-photo-btn:hover {
+  background: rgba(11,47,58,0.86);
 }
 .ch-doctor-name-over {
   position: absolute;
@@ -928,7 +962,7 @@
   align-items: center;
   gap: 4px;
   font-size: 13px;
-  color: var(--text-sec);
+  color: #4A555B;
 }
 .ch-doctor-actions {
   display: none; /* removed — no Call/Message on card */
@@ -1348,10 +1382,13 @@
 }
 .ch-id-card-back { transform: rotateY(180deg); }
 .ch-id-card-hover {
-  transition: transform 0.3s ease;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.ch-id-card-hover:hover {
+.ch-id-card-flip:not(.flipped).ch-id-card-hover:hover {
   transform: perspective(800px) rotateY(4deg) rotateX(2deg);
+}
+.ch-id-card-flip.flipped.ch-id-card-hover:hover {
+  transform: rotateY(176deg) rotateX(2deg);
 }
 /* Plan finishes */
 .ch-card-basic  { background: linear-gradient(135deg, #1E262B 0%, #2B353B 100%); }

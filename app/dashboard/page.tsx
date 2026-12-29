@@ -16,6 +16,7 @@ import PlansPage from '@/components/dashboard/PlansPage'
 import PaymentGatewayPage from '@/components/dashboard/PaymentGatewayPage'
 import type { CheckoutSelection, PaymentMethod } from '@/components/dashboard/PaymentGatewayPage'
 import DoctorProfilePage from '@/components/dashboard/DoctorProfilePage'
+import HospitalProfilePage from '@/components/dashboard/HospitalProfilePage'
 import BookOPPage from '@/components/dashboard/BookOPPage'
 import IssueReportPage from '@/components/dashboard/IssueReportPage'
 import { getRecordReportFiles, RecordWorkspace, ShareRecordDialog, type RecordReportFile, type RecordWorkspaceItem } from '@/components/dashboard/RecordWorkspace'
@@ -32,13 +33,14 @@ import {
 } from '@/components/dashboard/data'
 import type { BannerSlide, Plan, OPBooking } from '@/components/dashboard/data'
 
-type Page = 'Records' | 'Doctors' | 'Book OP' | 'AI' | 'Family' | 'family-records' | 'record-detail' | 'History' | 'profile' | 'plans' | 'payment' | 'doctor-profile' | 'support'
+type Page = 'Records' | 'Doctors' | 'Book OP' | 'AI' | 'Family' | 'family-records' | 'record-detail' | 'History' | 'profile' | 'plans' | 'payment' | 'doctor-profile' | 'hospital-profile' | 'support'
 
 export default function DashboardPage() {
   const [activePage, setActivePage]         = useState<Page>('Records')
   const [recordReturnPage, setRecordReturnPage] = useState<Page>('Records')
   const [familyRecordsMember, setFamilyRecordsMember] = useState<string | null>(null)
   const [activeDoctorId, setActiveDoctorId] = useState<string | null>(null)
+  const [activeHospitalId, setActiveHospitalId] = useState<string | null>(null)
   const [opDoctorId, setOpDoctorId]         = useState<string | null>(null)
   const [opBookings, setOpBookings]         = useState<OPBooking[]>([])
   const [pendingOPBooking, setPendingOPBooking] = useState<OPBooking | null>(null)
@@ -145,6 +147,16 @@ export default function DashboardPage() {
     setSectionSearch('')
     setActiveDoctorId(id)
     setActivePage('doctor-profile')
+    document.querySelector('.ch-content-area')?.scrollTo({ top: 0 })
+    window.scrollTo({ top: 0 })
+  }, [])
+
+  const viewHospital = useCallback((id: string) => {
+    setSectionSearch('')
+    setActiveHospitalId(id)
+    setActivePage('hospital-profile')
+    document.querySelector('.ch-content-area')?.scrollTo({ top: 0 })
+    window.scrollTo({ top: 0 })
   }, [])
 
   // Open a dedicated record page and remember the page to return to.
@@ -383,6 +395,7 @@ export default function DashboardPage() {
           {activePage === 'Doctors'       && (
             <DoctorsPage
               onViewDoctor={viewDoctor}
+              onViewHospital={viewHospital}
               savedDoctorIds={savedDoctorIds}
               onToggleSavedDoctor={toggleSavedDoctor}
               slides={doctorsSlides}
@@ -462,9 +475,23 @@ export default function DashboardPage() {
             <DoctorProfilePage
               doctorId={activeDoctorId}
               onBack={() => navigate('Doctors')}
+              onSelectDoctor={viewDoctor}
               onViewRecord={viewRecord}
               onBookOP={(docId) => {
                 setOpDoctorId(docId)
+                navigate('Book OP')
+              }}
+            />
+          )}
+          {activePage === 'hospital-profile' && (
+            <HospitalProfilePage
+              hospitalId={activeHospitalId}
+              onBack={() => navigate('Doctors')}
+              onViewDoctor={viewDoctor}
+              savedDoctorIds={savedDoctorIds}
+              onToggleSavedDoctor={toggleSavedDoctor}
+              onBookOPAtHospital={(_, firstDoctorId) => {
+                if (firstDoctorId) setOpDoctorId(firstDoctorId)
                 navigate('Book OP')
               }}
             />

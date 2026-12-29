@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from 'react'
 import type { ReactElement } from 'react'
 import { FAMILY_MEMBERS, OWNER, STORAGE_USED_GB, STORAGE_TOTAL_GB } from '@/components/dashboard/data'
+import { useOwnerProfile } from '@/components/dashboard/ownerAccountStore'
 
 interface SidebarProps {
   activePage: string
@@ -78,6 +79,13 @@ const PLAN_LABEL: Record<string, string> = {
 
 export default function Sidebar({ activePage, onNavigate, onProfilePage, onPlansPage }: SidebarProps) {
   const [familySwitcherOpen, setFamilySwitcherOpen] = useState(false)
+  const owner = useOwnerProfile()
+  const ownerInitials = owner.name
+    .split(' ')
+    .map((n) => n[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase()
   const switcherRef = useRef<HTMLDivElement>(null)
 
   const storagePercent = (STORAGE_USED_GB / STORAGE_TOTAL_GB) * 100
@@ -94,7 +102,9 @@ export default function Sidebar({ activePage, onNavigate, onProfilePage, onPlans
   }, [])
 
   const NavItem = ({ page, label }: { page: string; label?: string }) => {
-    const isActive = activePage.toLowerCase() === page.toLowerCase()
+    const isActive =
+      activePage.toLowerCase() === page.toLowerCase() ||
+      (page === 'Doctors' && (activePage === 'doctor-profile' || activePage === 'hospital-profile'))
     const handleClick = page === 'Profile' ? onProfilePage : page === 'Plans' ? onPlansPage : () => onNavigate(page)
     return (
       <button
@@ -135,9 +145,9 @@ export default function Sidebar({ activePage, onNavigate, onProfilePage, onPlans
           onClick={() => setFamilySwitcherOpen(v => !v)}
           aria-expanded={familySwitcherOpen}
         >
-          <div className="ch-sidebar-avatar">RK</div>
+          <div className="ch-sidebar-avatar">{ownerInitials}</div>
           <div style={{ flex: 1, textAlign: 'left', minWidth: 0 }}>
-            <div style={{ fontSize: 14, fontWeight: 600, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{OWNER.name}</div>
+            <div style={{ fontSize: 14, fontWeight: 600, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{owner.name}</div>
             <div style={{ fontSize: 11, color: 'var(--gold)', marginTop: 1 }}>{PLAN_LABEL['family-care']} plan</div>
           </div>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2" strokeLinecap="round">
@@ -149,9 +159,9 @@ export default function Sidebar({ activePage, onNavigate, onProfilePage, onPlans
         {familySwitcherOpen && (
           <div className="ch-sidebar-switcher">
             <div className="ch-sidebar-switcher-item active" onClick={() => { setFamilySwitcherOpen(false); onNavigate('Records') }}>
-              <div className="ch-sidebar-sw-avatar" style={{ background: 'var(--gold)' }}>RK</div>
+              <div className="ch-sidebar-sw-avatar" style={{ background: 'var(--gold)' }}>{ownerInitials}</div>
               <div>
-                <div style={{ fontSize: 13, fontWeight: 600 }}>{OWNER.name}</div>
+                <div style={{ fontSize: 13, fontWeight: 600 }}>{owner.name}</div>
                 <div style={{ fontSize: 11, color: 'var(--text-sec)' }}>You</div>
               </div>
             </div>

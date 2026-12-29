@@ -106,6 +106,49 @@ export default function PaymentGatewayPage({
         ? `Netbanking (${selectedBank})`
         : `Wallet (${selectedWallet})`
 
+    const shortMethod: 'UPI' | 'Card' | 'Netbanking' | 'Wallet' =
+      method === 'upi'
+        ? 'UPI'
+        : method === 'card'
+        ? 'Card'
+        : method === 'netbanking'
+        ? 'Netbanking'
+        : 'Wallet'
+
+    try {
+      const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+      const d = new Date()
+      const dateStr = `${String(d.getDate()).padStart(2, '0')} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`
+      const payId = `PAY ${Math.floor(1000 + Math.random() * 9000)}`
+      const entry = {
+        id: payId,
+        date: dateStr,
+        source: isOpCheckout ? 'Patient · OP Fee' : 'Patient · Plan',
+        payerName: OWNER.name,
+        payerId: OWNER.id,
+        referenceId: isOpCheckout ? opBooking.doctorName : `${planInfo.name} (${billing})`,
+        description: isOpCheckout
+          ? `${opBooking.mode === 'online' ? 'Online OP' : 'Offline OP'} · ${opBooking.hospital} · ${opBooking.dateLabel}`
+          : `${planInfo.name} subscription (${billing})`,
+        amount,
+        status: isFree ? 'Paid' : 'Pending',
+        method: shortMethod,
+        addedManually: false,
+      }
+      const existingRaw = window.localStorage.getItem('chraka_payments_v1')
+      const existing = existingRaw ? JSON.parse(existingRaw) : []
+      const nextList = Array.isArray(existing) ? [entry, ...existing] : [entry]
+      window.localStorage.setItem('chraka_payments_v1', JSON.stringify(nextList))
+      window.dispatchEvent(new CustomEvent('chraka:payments-updated'))
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel('chraka_payments_sync')
+        ch.postMessage({ type: 'payments-updated' })
+        ch.close()
+      }
+    } catch {
+      // Ignore storage errors cleanly
+    }
+
     if (isOpCheckout) {
       setGatewayNotice(
         `Payment gateway integration is pending. OP booking payload prepared for ${opBooking.doctorName} (${opBooking.mode === 'online' ? 'Online OP' : 'Offline OP'}, ${opBooking.dateLabel} at ${opBooking.timeSlot}) — ₹${amount.toLocaleString('en-IN')} via ${methodLabel}.`

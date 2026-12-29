@@ -1,10 +1,14 @@
 'use client'
 
-import { DOCTORS } from './data'
+import { useState, useEffect } from 'react'
+import { useDirectoryData } from './directoryStore'
+import type { DirectoryDoctor } from './directoryStore'
+import { useDoctorPhoto } from './doctorPhotoStore'
 
 interface DoctorProfilePageProps {
   doctorId: string | null
   onBack: () => void
+  onSelectDoctor?: (doctorId: string) => void
   onViewRecord?: (recordId: string) => void
   onBookOP?: (doctorId: string) => void
 }
@@ -26,15 +30,130 @@ const GALLERY_COLORS = [
   '#0B2F3A', '#14566A', '#1A5C5C', '#0D3A4A', '#1A3A5A',
 ]
 
-export default function DoctorProfilePage({ doctorId, onBack, onViewRecord, onBookOP }: DoctorProfilePageProps) {
-  if (!doctorId) return null
+function HospitalDoctorCompactRow({
+  doc,
+  gradient,
+  isCurrent,
+  onClick,
+}: {
+  doc: DirectoryDoctor
+  gradient: string
+  isCurrent: boolean
+  onClick?: () => void
+}) {
+  const { photoSrc } = useDoctorPhoto(doc.id, doc.photo)
+  const [imgFailed, setImgFailed] = useState(false)
 
-  const doctorIndex = DOCTORS.findIndex((d) => d.id === doctorId)
-  const doctor = DOCTORS[doctorIndex]
-  if (!doctor) return null
+  useEffect(() => {
+    setImgFailed(false)
+  }, [photoSrc])
+
+  return (
+    <div
+      role={!isCurrent && onClick ? 'button' : undefined}
+      tabIndex={!isCurrent && onClick ? 0 : undefined}
+      onClick={!isCurrent ? onClick : undefined}
+      onKeyDown={(e) => {
+        if (!isCurrent && onClick && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault()
+          onClick()
+        }
+      }}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 16,
+        padding: '12px 0',
+        borderTop: '1px solid var(--ch-border)',
+        cursor: !isCurrent && onClick ? 'pointer' : 'default',
+      }}
+    >
+      <div
+        style={{
+          width: 60,
+          height: 60,
+          borderRadius: '50%',
+          background: gradient,
+          flexShrink: 0,
+          overflow: 'hidden',
+          position: 'relative',
+          border: isCurrent ? '2px solid var(--navy)' : '1.5px solid var(--ch-border)',
+        }}
+      >
+        {photoSrc && !imgFailed ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={photoSrc}
+            alt={doc.name}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              objectPosition: 'center 20%',
+              display: 'block',
+            }}
+            onError={() => setImgFailed(true)}
+          />
+        ) : null}
+      </div>
+      <div style={{ flex: 1 }}>
+        <div
+          style={{
+            fontFamily: "'Cormorant Garamond', 'Lora', Georgia, serif",
+            fontSize: 17,
+            fontWeight: 600,
+            color: 'var(--navy)',
+            marginBottom: 2,
+          }}
+        >
+          {doc.name}
+        </div>
+        <div
+          style={{
+            fontSize: 12,
+            color: 'var(--text-sec)',
+            textTransform: 'uppercase',
+            letterSpacing: '0.05em',
+            fontWeight: 500,
+            marginBottom: 6,
+          }}
+        >
+          {doc.qualifications}
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {doc.specialty.map((s) => (
+            <span key={s} className="ch-badge ch-badge-navy" style={{ fontSize: 11 }}>
+              {s}
+            </span>
+          ))}
+        </div>
+      </div>
+      {!isCurrent && onClick && (
+        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--navy)' }}>View →</span>
+      )}
+    </div>
+  )
+}
+
+export default function DoctorProfilePage({ doctorId, onBack, onSelectDoctor, onViewRecord, onBookOP }: DoctorProfilePageProps) {
+  const { doctors } = useDirectoryData()
+  const foundIdx = doctors.findIndex((d) => d.id === doctorId)
+  const doctorIndex = foundIdx >= 0 ? foundIdx : 0
+  const doctor = foundIdx >= 0 ? doctors[foundIdx] : undefined
+  const { photoSrc } = useDoctorPhoto(doctor?.id ?? '', doctor?.photo)
+  const [imgFailed, setImgFailed] = useState(false)
+
+  useEffect(() => {
+    setImgFailed(false)
+  }, [photoSrc])
+
+  if (!doctorId || !doctor) return null
 
   const heroGradient = HERO_GRADIENTS[doctorIndex % HERO_GRADIENTS.length]
   const isAnjali = doctor.id === 'doc-1'
+  const hospitalDoctors = doctors.filter(
+    (d) => d.hospital.trim().toLowerCase() === doctor.hospital.trim().toLowerCase()
+  )
 
   return (
     <div className="ch-page" style={{ paddingTop: 32 }}>
@@ -62,12 +181,28 @@ export default function DoctorProfilePage({ doctorId, onBack, onViewRecord, onBo
           marginBottom: 40,
         }}
       >
+        {photoSrc && !imgFailed && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={photoSrc}
+            alt={doctor.name}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              objectPosition: 'center 22%',
+            }}
+            onError={() => setImgFailed(true)}
+          />
+        )}
         {/* Subtle overlay */}
         <div
           style={{
             position: 'absolute',
             inset: 0,
-            background: 'linear-gradient(to top, rgba(0,0,0,0.55) 0%, transparent 60%)',
+            background: 'linear-gradient(to top, rgba(11,47,58,0.86) 0%, rgba(11,47,58,0.28) 55%, rgba(11,47,58,0.1) 100%)',
           }}
         />
         <div style={{ position: 'relative', zIndex: 1 }}>
@@ -235,62 +370,19 @@ export default function DoctorProfilePage({ doctorId, onBack, onViewRecord, onBo
                 marginBottom: 20,
               }}
             >
-              1 doctor at this hospital
+              {hospitalDoctors.length} {hospitalDoctors.length === 1 ? 'doctor' : 'doctors'} at {doctor.hospital}
             </div>
 
-            {/* Doctor compact row */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 16,
-                padding: '12px 0',
-                borderTop: '1px solid var(--ch-border)',
-              }}
-            >
-              {/* Circle placeholder */}
-              <div
-                style={{
-                  width: 60,
-                  height: 60,
-                  borderRadius: '50%',
-                  background: HERO_GRADIENTS[doctorIndex % HERO_GRADIENTS.length],
-                  flexShrink: 0,
-                }}
+            {/* All doctors registered at this hospital */}
+            {hospitalDoctors.map((hospDoc, idx) => (
+              <HospitalDoctorCompactRow
+                key={hospDoc.id}
+                doc={hospDoc}
+                gradient={HERO_GRADIENTS[idx % HERO_GRADIENTS.length]}
+                isCurrent={hospDoc.id === doctor.id}
+                onClick={onSelectDoctor ? () => onSelectDoctor(hospDoc.id) : undefined}
               />
-              <div style={{ flex: 1 }}>
-                <div
-                  style={{
-                    fontFamily: "'Cormorant Garamond', 'Lora', Georgia, serif",
-                    fontSize: 17,
-                    fontWeight: 600,
-                    color: 'var(--navy)',
-                    marginBottom: 2,
-                  }}
-                >
-                  {doctor.name}
-                </div>
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: 'var(--text-sec)',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em',
-                    fontWeight: 500,
-                    marginBottom: 6,
-                  }}
-                >
-                  {doctor.qualifications}
-                </div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {doctor.specialty.map((s) => (
-                    <span key={s} className="ch-badge ch-badge-navy" style={{ fontSize: 11 }}>
-                      {s}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
       </div>

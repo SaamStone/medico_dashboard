@@ -1,8 +1,10 @@
 'use client'
 
-import type { DOCTORS } from './data'
+import { useState, useEffect } from 'react'
+import type { DirectoryDoctor } from './directoryStore'
+import { useDoctorPhoto } from './doctorPhotoStore'
 
-type Doctor = typeof DOCTORS[number]
+type Doctor = DirectoryDoctor
 
 // Gradient palettes for each doctor index
 const PHOTO_GRADIENTS = [
@@ -26,18 +28,35 @@ interface DoctorCardProps {
 
 export default function DoctorCard({ doctor, onClick, index = 0, isSaved = false, onToggleSaved }: DoctorCardProps) {
   const gradient = PHOTO_GRADIENTS[index % PHOTO_GRADIENTS.length]
+  const { photoSrc } = useDoctorPhoto(doctor.id, doctor.photo)
+  const [imgFailed, setImgFailed] = useState(false)
+
+  useEffect(() => {
+    setImgFailed(false)
+  }, [photoSrc])
 
   return (
     <div className="ch-doctor-card" onClick={onClick} role="button" tabIndex={0}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onClick() }}>
 
-      {/* Top 60% — photo stand-in */}
-      <div className="ch-doctor-photo-wrap">
-        <div
-          className="ch-doctor-photo"
-          style={{ background: gradient }}
-          aria-hidden="true"
-        />
+      {/* Top 60% — image behind doctor details (managed by Founders Dashboard) */}
+      <div className="ch-doctor-photo-wrap" style={{ background: gradient }}>
+        {photoSrc && !imgFailed ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={photoSrc}
+            alt={doctor.name}
+            className="ch-doctor-photo"
+            style={{ objectPosition: 'center 20%' }}
+            onError={() => setImgFailed(true)}
+          />
+        ) : (
+          <div
+            className="ch-doctor-photo"
+            style={{ background: gradient }}
+            aria-hidden="true"
+          />
+        )}
         {/* Dark gradient overlay from bottom */}
         <div className="ch-doctor-photo-gradient" />
 
@@ -81,7 +100,7 @@ export default function DoctorCard({ doctor, onClick, index = 0, isSaved = false
         </div>
 
         {/* Hospital name */}
-        <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--navy)', lineHeight: 1.3 }}>
+        <div style={{ fontSize: 14, fontWeight: 600, color: '#11181C', lineHeight: 1.3 }}>
           {doctor.hospital}
         </div>
 

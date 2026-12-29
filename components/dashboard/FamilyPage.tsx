@@ -181,7 +181,7 @@ export default function FamilyPage({
     matchesTokens(`${m.name} ${m.relationship}`, searchQuery)
   )
 
-  if (plan !== 'family-care') {
+  if (plan !== 'family-care' && plan !== 'care') {
     return (
       <div className="ch-page">
         <div className="ch-lock-wrap">
@@ -193,8 +193,8 @@ export default function FamilyPage({
           <div className="ch-lock-card-wrap">
             <div className="ch-lock-card">
               <div className="ch-lock-icon">👨‍👩‍👧</div>
-              <div className="ch-lock-title">Add family members with Family Care</div>
-              <div className="ch-lock-desc">Manage records for up to 5 people in one place. Everyone gets their own Chraka ID.</div>
+              <div className="ch-lock-title">Add family members with Care or Family Care</div>
+              <div className="ch-lock-desc">Add up to 4 family members on Care or 5 on Family Care. Everyone gets their own Chraka ID.</div>
               <button className="ch-btn ch-btn-primary" onClick={() => onNavigate('plans')}>See plans</button>
             </div>
           </div>
@@ -203,6 +203,8 @@ export default function FamilyPage({
     )
   }
 
+  const maxMembers = plan === 'family-care' ? 5 : 4
+
   return (
     <div className="ch-page">
       <div className="ch-page-header">
@@ -210,7 +212,7 @@ export default function FamilyPage({
           <p className="ch-label">Family</p>
           <h1 className="ch-page-title">Family records</h1>
           <p className="ch-page-subtitle">Manage records for the people in your account.</p>
-          <p style={{ fontSize: 13, color: 'var(--text-sec)', marginTop: 4 }}>3 of 5 members used</p>
+          <p style={{ fontSize: 13, color: 'var(--text-sec)', marginTop: 4 }}>{FAMILY_MEMBERS.length} of {maxMembers} members used</p>
         </div>
       </div>
 

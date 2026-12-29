@@ -29,6 +29,7 @@ const PAGE_TITLES: Record<string, string> = {
   payment: 'Payment gateway',
   ads: 'Ad Campaigns',
   'doctor-profile': 'Doctor profile',
+  'hospital-profile': 'Hospital & doctors',
 }
 
 const NOTIFICATIONS = [

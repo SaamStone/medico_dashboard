@@ -2,7 +2,6 @@
 
 import { useState, useMemo, useEffect } from 'react'
 import {
-  DOCTORS,
   OWNER,
   FAMILY_MEMBERS,
   DOCTOR_OP_META,
@@ -10,6 +9,7 @@ import {
   OP_TIME_SLOTS,
 } from './data'
 import type { OPBooking, OPMode } from './data'
+import { useDirectoryData } from './directoryStore'
 import { matchesTokens } from './searchIndex'
 
 interface BookOPPageProps {
@@ -49,18 +49,6 @@ function startOfDay(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate())
 }
 
-const REGISTERED_HOSPITALS = Array.from(new Set(DOCTORS.map((d) => d.hospital)))
-const SPECIALIST_FILTERS = [
-  'All specialists',
-  'Paediatrics & Child care',
-  'Cardiology',
-  'Orthopaedics',
-  'Dental',
-  'Eye care',
-  'General medicine',
-  'Dermatology',
-]
-
 export default function BookOPPage({
   preselectedDoctorId,
   searchQuery = '',
@@ -69,6 +57,21 @@ export default function BookOPPage({
   onProceedToPayment,
   onCancelBooking,
 }: BookOPPageProps) {
+  const { doctors, hospitals } = useDirectoryData()
+  const registeredHospitalNames = useMemo(() => {
+    const names = new Set<string>(hospitals.map((h) => h.name))
+    doctors.forEach((d) => names.add(d.hospital))
+    return Array.from(names)
+  }, [hospitals, doctors])
+
+  const specialistFilterOptions = useMemo(() => {
+    const specs = new Set<string>()
+    doctors.forEach((d) => d.specialty.forEach((s) => {
+      if (s !== 'Paediatrics' && s !== 'Child care') specs.add(s)
+    }))
+    return ['All specialists', 'Paediatrics & Child care', ...Array.from(specs)]
+  }, [doctors])
+
   const today = useMemo(() => startOfDay(new Date()), [])
   const defaultDate = useMemo(() => {
     const d = new Date(today)
@@ -82,7 +85,7 @@ export default function BookOPPage({
   const [hospitalFilter, setHospitalFilter] = useState('All registered hospitals')
   const [specialtyFilter, setSpecialtyFilter] = useState('All specialists')
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>(
-    preselectedDoctorId || DOCTORS[0].id
+    preselectedDoctorId || doctors[0]?.id || 'doc-1'
   )
 
   const [calendarMonth, setCalendarMonth] = useState<Date>(
@@ -94,7 +97,7 @@ export default function BookOPPage({
   const [reason, setReason] = useState<string>('')
 
   useEffect(() => {
-    if (preselectedDoctorId && DOCTORS.some((d) => d.id === preselectedDoctorId)) {
+    if (preselectedDoctorId && doctors.some((d) => d.id === preselectedDoctorId)) {
       setSelectedDoctorId(preselectedDoctorId)
       const meta = DOCTOR_OP_META[preselectedDoctorId]
       if (meta && mode === 'online' && !meta.supportsOnline) {
@@ -103,10 +106,10 @@ export default function BookOPPage({
       setTab('book')
       setStep(2)
     }
-  }, [preselectedDoctorId, mode])
+  }, [preselectedDoctorId, mode, doctors])
 
   const eligibleDoctors = useMemo(() => {
-    return DOCTORS.filter((doc) => {
+    return doctors.filter((doc) => {
       const meta = DOCTOR_OP_META[doc.id] ?? { consultationFee: 500, supportsOnline: true, supportsOffline: true }
       if (mode === 'online' && !meta.supportsOnline) return false
       if (mode === 'offline' && !meta.supportsOffline) return false
@@ -129,7 +132,7 @@ export default function BookOPPage({
       }
       return true
     })
-  }, [mode, hospitalFilter, specialtyFilter, searchQuery])
+  }, [doctors, mode, hospitalFilter, specialtyFilter, searchQuery])
 
   useEffect(() => {
     if (eligibleDoctors.length > 0 && !eligibleDoctors.some((d) => d.id === selectedDoctorId)) {
@@ -137,7 +140,7 @@ export default function BookOPPage({
     }
   }, [eligibleDoctors, selectedDoctorId])
 
-  const selectedDoctor = DOCTORS.find((d) => d.id === selectedDoctorId) ?? eligibleDoctors[0] ?? DOCTORS[0]
+  const selectedDoctor = doctors.find((d) => d.id === selectedDoctorId) ?? eligibleDoctors[0] ?? doctors[0]
   const selectedMeta = DOCTOR_OP_META[selectedDoctor.id] ?? {
     consultationFee: 500,
     supportsOnline: true,
@@ -431,7 +434,7 @@ export default function BookOPPage({
                   onChange={(e) => setHospitalFilter(e.target.value)}
                 >
                   <option value="All registered hospitals">All registered hospitals</option>
-                  {REGISTERED_HOSPITALS.map((h) => (
+                  {registeredHospitalNames.map((h) => (
                     <option key={h} value={h}>{h}</option>
                   ))}
                 </select>
@@ -443,7 +446,7 @@ export default function BookOPPage({
                   value={specialtyFilter}
                   onChange={(e) => setSpecialtyFilter(e.target.value)}
                 >
-                  {SPECIALIST_FILTERS.map((s) => (
+                  {specialistFilterOptions.map((s) => (
                     <option key={s} value={s}>{s}</option>
                   ))}
                 </select>

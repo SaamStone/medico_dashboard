@@ -8,6 +8,7 @@ import {
   PAST_AI_QUESTIONS,
   OWNER,
 } from './data'
+import { loadDirectoryDoctors, loadDirectoryHospitals } from './directoryStore'
 
 export interface KeywordSuggestion {
   label: string
@@ -59,7 +60,7 @@ function dedupeKeywords(candidates: KeywordSuggestion[], query: string, limit = 
 
 const PLAN_ITEMS = [
   { id: 'basic',       name: 'Basic',       price: 'Free',        storage: '1 GB storage',  features: 'Own medical records, Browse doctors, 1 GB storage' },
-  { id: 'care',        name: 'Care',        price: '₹299/month',  storage: '10 GB storage', features: 'Own medical records, Browse doctors, 10 GB storage, AI suggestions' },
+  { id: 'care',        name: 'Care',        price: '₹299/month',  storage: '10 GB storage', features: 'Own medical records, Browse doctors, 10 GB storage, AI suggestions, Up to 4 family members' },
   { id: 'family-care', name: 'Family Care', price: '₹599/month',  storage: '50 GB storage', features: 'Own medical records, Browse doctors, 50 GB storage, AI suggestions, Up to 5 family members' },
 ]
 
@@ -115,16 +116,23 @@ export function searchSection(activePage: string, rawQuery: string): SectionSear
     }
 
     case 'Doctors':
-    case 'doctor-profile': {
+    case 'doctor-profile':
+    case 'hospital-profile': {
+      const liveDoctors = loadDirectoryDoctors()
+      const liveHospitals = loadDirectoryHospitals()
       const kwCandidates: KeywordSuggestion[] = []
-      for (const d of DOCTORS) {
+      for (const h of liveHospitals) {
+        kwCandidates.push({ label: h.name, kind: 'Hospital' })
+        kwCandidates.push({ label: h.location, kind: 'Location' })
+      }
+      for (const d of liveDoctors) {
         for (const s of d.specialty) kwCandidates.push({ label: s, kind: 'Specialist' })
         kwCandidates.push({ label: d.name, kind: 'Doctor' })
         kwCandidates.push({ label: d.hospital, kind: 'Hospital' })
         kwCandidates.push({ label: d.location, kind: 'Location' })
       }
       const items: SectionSearchItem[] = q
-        ? DOCTORS.filter((d) =>
+        ? liveDoctors.filter((d) =>
             matchesTokens(`${d.name} ${d.qualifications} ${d.specialty.join(' ')} ${d.hospital} ${d.location}`, q)
           )
             .slice(0, 6)
@@ -146,14 +154,15 @@ export function searchSection(activePage: string, rawQuery: string): SectionSear
     }
 
     case 'Book OP': {
+      const liveDoctors = loadDirectoryDoctors()
       const kwCandidates: KeywordSuggestion[] = []
-      for (const d of DOCTORS) {
+      for (const d of liveDoctors) {
         kwCandidates.push({ label: d.hospital, kind: 'Hospital' })
         for (const s of d.specialty) kwCandidates.push({ label: s, kind: 'Specialist' })
         kwCandidates.push({ label: d.name, kind: 'Doctor' })
       }
       const items: SectionSearchItem[] = q
-        ? DOCTORS.filter((d) =>
+        ? liveDoctors.filter((d) =>
             matchesTokens(`${d.name} ${d.qualifications} ${d.specialty.join(' ')} ${d.hospital} ${d.location}`, q)
           )
             .slice(0, 6)

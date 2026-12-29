@@ -10,19 +10,18 @@ interface PlansPageProps {
 }
 
 const FEATURES = [
-  { label: 'Own medical records', basic: true, care: true, family: true },
-  { label: 'Browse doctors',      basic: true, care: true, family: true },
-  { label: '1 GB storage',        basic: true, care: false, family: false },
-  { label: '10 GB storage',       basic: false, care: true, family: false },
-  { label: '50 GB storage',       basic: false, care: false, family: true },
-  { label: 'AI suggestions',      basic: false, care: true, family: true },
+  { label: 'Own medical records',    basic: true,  care: true,  family: true },
+  { label: 'Browse doctors',         basic: true,  care: true,  family: true },
+  { label: '1 GB storage',           basic: true,  care: false, family: false },
+  { label: '10 GB storage',          basic: false, care: true,  family: false },
+  { label: '50 GB storage',          basic: false, care: false, family: true },
+  { label: 'AI suggestions',         basic: false, care: true,  family: true },
+  { label: 'Up to 4 family members', basic: false, care: true,  family: false },
   { label: 'Up to 5 family members', basic: false, care: false, family: true },
 ]
 
-function Check({ yes, gold = false }: { yes: boolean, gold?: boolean }) {
-  return yes
-    ? <span style={{ color: gold ? 'var(--gold)' : 'var(--ch-success)', fontSize: 16 }}>✓</span>
-    : <span style={{ color: 'var(--ch-border)', fontSize: 16 }}>✗</span>
+function Check({ gold = false }: { gold?: boolean }) {
+  return <span style={{ color: gold ? '#E3C16F' : 'var(--ch-success)', fontSize: 16 }}>✓</span>
 }
 
 export default function PlansPage({ currentPlan, onNavigate, onSelectPlan }: PlansPageProps) {
@@ -80,10 +79,10 @@ export default function PlansPage({ currentPlan, onNavigate, onSelectPlan }: Pla
           <div style={{ fontSize: 13, color: 'var(--text-sec)' }}>Forever free</div>
           <div style={{ height: 1, background: 'var(--ch-border)', margin: '4px 0' }} />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
-            {FEATURES.map(f => (
+            {FEATURES.filter(f => f.basic).map(f => (
               <div key={f.label} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14 }}>
-                <Check yes={f.basic} />
-                <span style={{ color: f.basic ? 'var(--text-primary)' : 'var(--text-sec)', textDecoration: !f.basic ? 'line-through' : 'none' }}>{f.label}</span>
+                <Check />
+                <span style={{ color: 'var(--text-primary)' }}>{f.label}</span>
               </div>
             ))}
           </div>
@@ -106,10 +105,10 @@ export default function PlansPage({ currentPlan, onNavigate, onSelectPlan }: Pla
           <div style={{ fontSize: 13, color: 'var(--text-sec)' }}>per {billing === 'monthly' ? 'month' : 'year'}</div>
           <div style={{ height: 1, background: 'var(--ch-border)', margin: '4px 0' }} />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
-            {FEATURES.map(f => (
+            {FEATURES.filter(f => f.care).map(f => (
               <div key={f.label} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14 }}>
-                <Check yes={f.care} />
-                <span style={{ color: f.care ? 'var(--text-primary)' : 'var(--text-sec)', textDecoration: !f.care ? 'line-through' : 'none' }}>{f.label}</span>
+                <Check />
+                <span style={{ color: 'var(--text-primary)' }}>{f.label}</span>
               </div>
             ))}
           </div>
@@ -126,7 +125,7 @@ export default function PlansPage({ currentPlan, onNavigate, onSelectPlan }: Pla
         {/* FAMILY CARE — featured */}
         <div className="ch-plan-card featured" style={{ position: 'relative' }}>
           {/* Best for families badge */}
-          <div style={{ position: 'absolute', top: -12, right: 20, background: 'var(--navy)', border: '1px solid var(--gold)', color: 'var(--gold)', fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '3px 10px', borderRadius: 999 }}>
+          <div style={{ position: 'absolute', top: -12, right: 20, background: '#0B2F3A', border: '1px solid #E3C16F', color: '#E3C16F', fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '3px 10px', borderRadius: 999 }}>
             Best for families
           </div>
           <div className="ch-plan-name" style={{ color: '#fff' }}>Family Care</div>
@@ -136,10 +135,10 @@ export default function PlansPage({ currentPlan, onNavigate, onSelectPlan }: Pla
           <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.65)' }}>per {billing === 'monthly' ? 'month' : 'year'}</div>
           <div style={{ height: 1, background: 'rgba(255,255,255,0.15)', margin: '4px 0' }} />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
-            {FEATURES.map(f => (
+            {FEATURES.filter(f => f.family).map(f => (
               <div key={f.label} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14 }}>
-                <Check yes={f.family} gold />
-                <span style={{ color: f.family ? '#fff' : 'rgba(255,255,255,0.4)', textDecoration: !f.family ? 'line-through' : 'none' }}>{f.label}</span>
+                <Check gold />
+                <span style={{ color: '#fff' }}>{f.label}</span>
               </div>
             ))}
           </div>
