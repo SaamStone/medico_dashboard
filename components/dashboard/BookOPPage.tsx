@@ -7,12 +7,16 @@ import {
   DOCTOR_OP_META,
   OP_PLATFORM_FEE_INR,
   OP_TIME_SLOTS,
+  CURRENT_PLAN,
 } from './data'
-import type { OPBooking, OPMode } from './data'
+import type { OPBooking, OPMode, Plan } from './data'
 import { useDirectoryData } from './directoryStore'
+import { usePartnerDiscounts, findRuleForTarget, resolveDiscountForPlan } from './discountStore'
+import PlanDiscountBanner from './PlanDiscountBanner'
 import { matchesTokens } from './searchIndex'
 
 interface BookOPPageProps {
+  currentPlan?: Plan
   preselectedDoctorId?: string | null
   searchQuery?: string
   onClearSearch?: () => void
@@ -50,6 +54,7 @@ function startOfDay(d: Date): Date {
 }
 
 export default function BookOPPage({
+  currentPlan = CURRENT_PLAN,
   preselectedDoctorId,
   searchQuery = '',
   onClearSearch,
@@ -58,6 +63,7 @@ export default function BookOPPage({
   onCancelBooking,
 }: BookOPPageProps) {
   const { doctors, hospitals } = useDirectoryData()
+  const discountRules = usePartnerDiscounts()
   const registeredHospitalNames = useMemo(() => {
     const names = new Set<string>(hospitals.map((h) => h.name))
     doctors.forEach((d) => names.add(d.hospital))
@@ -260,7 +266,7 @@ export default function BookOPPage({
         {/* Right: Bookings pill */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ fontSize: 12, color: 'var(--text-sec)' }}>
-            Registered hospitals only · Min. platform fee ₹{OP_PLATFORM_FEE_INR}
+            Registered hospitals &amp; specialists
           </span>
           {bookings.length > 0 && (
             <button
@@ -327,7 +333,7 @@ export default function BookOPPage({
                   {b.specialty} · {b.hospital}, {b.location}
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--text-primary)', fontWeight: 500, marginTop: 4 }}>
-                  {b.dateLabel} at {b.timeSlot} · Patient: {b.patientName} · Platform fee ₹{b.platformFee}
+                  {b.dateLabel} at {b.timeSlot} · Patient: {b.patientName}
                 </div>
               </div>
 
@@ -337,7 +343,7 @@ export default function BookOPPage({
                   className="ch-btn ch-btn-primary ch-btn-sm"
                   onClick={() => onProceedToPayment(b)}
                 >
-                  Pay ₹{b.totalPayable}
+                  Proceed to Payment
                 </button>
                 <button
                   type="button"
@@ -754,7 +760,27 @@ export default function BookOPPage({
             </div>
           )}
 
-          {/* ── STEP 3: PATIENT DETAILS & PLATFORM FEE SUMMARY ── */}
+          {/* ── STEP 3: PRIVILEGE OFFER, PATIENT DETAILS & OP SUMMARY ── */}
+          {step === 3 && (() => {
+            const hospObj = hospitals.find(
+              (h) => h.name.trim().toLowerCase() === selectedDoctor.hospital.trim().toLowerCase()
+            )
+            const docRule = findRuleForTarget(discountRules, 'doctor', selectedDoctor.id, selectedDoctor.name)
+            const hospRule = findRuleForTarget(discountRules, 'hospital', hospObj?.id ?? '', selectedDoctor.hospital)
+            const docResolved = resolveDiscountForPlan(docRule, currentPlan)
+            const hospResolved = resolveDiscountForPlan(hospRule, currentPlan)
+            const useHosp =
+              hospRule &&
+              hospRule.enabled &&
+              ((hospResolved?.discountPercent ?? 0) > (docResolved?.discountPercent ?? 0) || !docRule?.enabled)
+            const bannerRule = useHosp ? hospRule : docRule ?? hospRule
+            const bannerProvider = useHosp ? selectedDoctor.hospital : selectedDoctor.name
+            if (!bannerRule || !bannerRule.enabled) return null
+            return (
+              <PlanDiscountBanner rule={bannerRule} currentPlan={currentPlan} providerName={bannerProvider} />
+            )
+          })()}
+
           {step === 3 && (
             <div className="ch-op-grid-2" style={{ gap: 24, alignItems: 'start' }}>
               {/* Patient details */}
@@ -799,7 +825,7 @@ export default function BookOPPage({
                 </div>
               </div>
 
-              {/* Fee Summary */}
+              {/* OP Summary */}
               <div className="ch-card" style={{ padding: 28 }}>
                 <p className="ch-label">OP Summary</p>
                 <h2
@@ -811,7 +837,7 @@ export default function BookOPPage({
                     marginBottom: 16,
                   }}
                 >
-                  Review &amp; pay fee
+                  Review &amp; confirm
                 </h2>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13, marginBottom: 18 }}>
@@ -849,23 +875,13 @@ export default function BookOPPage({
                     <span style={{ color: 'var(--text-sec)' }}>
                       Consultation fee {mode === 'offline' ? '(payable at hospital)' : ''}
                     </span>
-                    <span>₹{consultationFee}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                    <span style={{ color: 'var(--text-sec)' }}>Minimum platform fee</span>
-                    <strong style={{ color: 'var(--navy)' }}>₹{OP_PLATFORM_FEE_INR}</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, paddingTop: 8, borderTop: '1px dashed var(--ch-border)' }}>
-                    <strong style={{ color: 'var(--navy)' }}>Payable now</strong>
-                    <span style={{ fontFamily: "'Cormorant Garamond','Lora',Georgia,serif", fontSize: 24, fontWeight: 700, color: 'var(--navy)' }}>
-                      ₹{payableNow}
-                    </span>
+                    <strong style={{ color: 'var(--navy)' }}>₹{consultationFee}</strong>
                   </div>
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <button type="button" className="ch-btn ch-btn-primary" style={{ width: '100%' }} onClick={handleBookAndPay}>
-                    Proceed to Payment · ₹{payableNow} →
+                    Proceed to Payment →
                   </button>
                   <button type="button" className="ch-btn ch-btn-secondary" style={{ width: '100%' }} onClick={() => setStep(2)}>
                     ← Back

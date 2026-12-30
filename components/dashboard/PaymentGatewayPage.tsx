@@ -151,7 +151,7 @@ export default function PaymentGatewayPage({
 
     if (isOpCheckout) {
       setGatewayNotice(
-        `Payment gateway integration is pending. OP booking payload prepared for ${opBooking.doctorName} (${opBooking.mode === 'online' ? 'Online OP' : 'Offline OP'}, ${opBooking.dateLabel} at ${opBooking.timeSlot}) — ₹${amount.toLocaleString('en-IN')} via ${methodLabel}.`
+        `Payment gateway integration is pending. OP booking payload prepared for ${opBooking.doctorName} (${opBooking.mode === 'online' ? 'Online OP' : 'Offline OP'}, ${opBooking.dateLabel} at ${opBooking.timeSlot}) — ₹${amount.toLocaleString('en-IN')} (includes ₹${opBooking.platformFee} platform fee) via ${methodLabel}.`
       )
       return
     }
@@ -543,7 +543,7 @@ export default function PaymentGatewayPage({
                 <span style={{ color: 'var(--text-primary)', textAlign: 'right' }}>₹{opBooking.consultationFee}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
-                <span style={{ color: 'var(--text-sec)', flexShrink: 0 }}>Minimum platform fee</span>
+                <span style={{ color: 'var(--text-sec)', flexShrink: 0 }}>Platform fee</span>
                 <span style={{ fontWeight: 600, color: 'var(--navy)', textAlign: 'right' }}>₹{opBooking.platformFee}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 8, borderTop: '1px dashed var(--ch-border)' }}>

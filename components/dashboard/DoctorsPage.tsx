@@ -15,7 +15,7 @@ import {
 import type { PartnerDiscountRule, ResolvedPlanDiscount } from './discountStore'
 import DoctorCard from './DoctorCard'
 import Banner from './Banner'
-import { PhotoDiscountLabel } from './PlanDiscountBanner'
+import PlanDiscountBanner, { PhotoDiscountLabel } from './PlanDiscountBanner'
 import { matchesTokens } from './searchIndex'
 
 interface DoctorsPageProps {
@@ -349,6 +349,26 @@ export default function DoctorsPage({ currentPlan = CURRENT_PLAN, onViewDoctor, 
     }))
   }, [filteredDoctors, discountRules, currentPlan])
 
+  const featuredOffer = useMemo(() => {
+    const candidates: { rule: PartnerDiscountRule; providerName: string; savings: number }[] = []
+    for (const hosp of filteredHospitals) {
+      const rule = findRuleForTarget(discountRules, 'hospital', hosp.id, hosp.name)
+      const resolved = resolveDiscountForPlan(rule, currentPlan)
+      if (rule && rule.enabled && resolved) {
+        candidates.push({ rule, providerName: hosp.name, savings: resolved.maxSavings })
+      }
+    }
+    for (const doc of filteredDoctors) {
+      const rule = findRuleForTarget(discountRules, 'doctor', doc.id, doc.name)
+      const resolved = resolveDiscountForPlan(rule, currentPlan)
+      if (rule && rule.enabled && resolved) {
+        candidates.push({ rule, providerName: doc.name, savings: resolved.maxSavings })
+      }
+    }
+    candidates.sort((a, b) => b.savings - a.savings)
+    return candidates[0] ?? null
+  }, [filteredHospitals, filteredDoctors, discountRules, currentPlan])
+
   const activeDistLabel = DISTANCE_OPTIONS.find(o => o.maxKm === maxDistanceKm)?.label ?? 'Distance'
   const activeDiscountLabel =
     minDiscountPct === null
@@ -501,6 +521,16 @@ export default function DoctorsPage({ currentPlan = CURRENT_PLAN, onViewDoctor, 
               )
             })}
           </div>
+        </div>
+      )}
+
+      {featuredOffer && (
+        <div style={{ marginTop: 32 }}>
+          <PlanDiscountBanner
+            rule={featuredOffer.rule}
+            currentPlan={currentPlan}
+            providerName={featuredOffer.providerName}
+          />
         </div>
       )}
 

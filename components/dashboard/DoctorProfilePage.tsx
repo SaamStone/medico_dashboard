@@ -2,12 +2,10 @@
 
 import { useState, useEffect } from 'react'
 import type { Plan } from './data'
-import { CURRENT_PLAN } from './data'
+import { CURRENT_PLAN, DOCTOR_OP_META } from './data'
 import { useDirectoryData } from './directoryStore'
 import type { DirectoryDoctor } from './directoryStore'
 import { useDoctorPhoto } from './doctorPhotoStore'
-import { usePartnerDiscounts, findRuleForTarget } from './discountStore'
-import PlanDiscountBanner from './PlanDiscountBanner'
 
 interface DoctorProfilePageProps {
   doctorId: string | null
@@ -140,9 +138,8 @@ function HospitalDoctorCompactRow({
   )
 }
 
-export default function DoctorProfilePage({ doctorId, currentPlan = CURRENT_PLAN, onBack, onSelectDoctor, onViewRecord, onBookOP }: DoctorProfilePageProps) {
+export default function DoctorProfilePage({ doctorId, onBack, onSelectDoctor, onViewRecord, onBookOP }: DoctorProfilePageProps) {
   const { doctors } = useDirectoryData()
-  const discountRules = usePartnerDiscounts()
   const foundIdx = doctors.findIndex((d) => d.id === doctorId)
   const doctorIndex = foundIdx >= 0 ? foundIdx : 0
   const doctor = foundIdx >= 0 ? doctors[foundIdx] : undefined
@@ -160,7 +157,13 @@ export default function DoctorProfilePage({ doctorId, currentPlan = CURRENT_PLAN
   const hospitalDoctors = doctors.filter(
     (d) => d.hospital.trim().toLowerCase() === doctor.hospital.trim().toLowerCase()
   )
-  const doctorDiscountRule = findRuleForTarget(discountRules, 'doctor', doctor.id, doctor.name)
+  const opMeta = DOCTOR_OP_META[doctor.id] ?? { consultationFee: 600, supportsOnline: true, supportsOffline: true }
+  const consultModeText =
+    opMeta.supportsOnline && opMeta.supportsOffline
+      ? 'in-person or online OP consultations'
+      : opMeta.supportsOffline
+      ? 'in-person clinic visits'
+      : 'online consultations'
 
   return (
     <div className="ch-page" style={{ paddingTop: 32 }}>
@@ -173,79 +176,203 @@ export default function DoctorProfilePage({ doctorId, currentPlan = CURRENT_PLAN
         ← Back to doctors
       </button>
 
-      {/* ── HERO ──────────────────────────────────────────────────── */}
+      {/* ── HERO (Warm consultation welcome + properly proportioned framed portrait) ─ */}
       <div
         style={{
-          height: 320,
+          minHeight: 288,
           borderRadius: 20,
           background: heroGradient,
           position: 'relative',
           overflow: 'hidden',
+          padding: '34px 40px',
+          marginBottom: 36,
           display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'flex-end',
-          padding: '0 48px 40px',
-          marginBottom: 40,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 32,
+          flexWrap: 'wrap',
         }}
       >
-        {photoSrc && !imgFailed && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={photoSrc}
-            alt={doctor.name}
-            style={{
-              position: 'absolute',
-              inset: 0,
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              objectPosition: 'center 22%',
-            }}
-            onError={() => setImgFailed(true)}
-          />
-        )}
-        {/* Subtle overlay */}
         <div
+          aria-hidden="true"
           style={{
             position: 'absolute',
             inset: 0,
-            background: 'linear-gradient(to top, rgba(11,47,58,0.86) 0%, rgba(11,47,58,0.28) 55%, rgba(11,47,58,0.1) 100%)',
+            background:
+              'radial-gradient(circle at 82% 28%, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0) 54%), linear-gradient(120deg, rgba(6,28,35,0.45) 0%, rgba(6,28,35,0.12) 100%)',
+            pointerEvents: 'none',
           }}
         />
-        <div style={{ position: 'relative', zIndex: 1 }}>
+
+        {/* Left — Warm consultation message & display actions */}
+        <div style={{ position: 'relative', zIndex: 1, flex: '1 1 420px', maxWidth: 660 }}>
           <div
             style={{
               fontSize: 11,
               fontWeight: 600,
-              letterSpacing: '0.08em',
+              letterSpacing: '0.09em',
               textTransform: 'uppercase',
-              color: 'rgba(255,255,255,0.65)',
-              marginBottom: 6,
+              color: 'rgba(255,255,255,0.74)',
+              marginBottom: 10,
             }}
           >
-            {doctor.qualifications}
+            {doctor.specialty.join(' · ')} · {doctor.hospital}
           </div>
+
           <h1
             style={{
               fontFamily: "'Cormorant Garamond', 'Lora', Georgia, serif",
-              fontSize: 44,
+              fontSize: 42,
               fontWeight: 600,
-              color: '#fff',
-              lineHeight: 1.05,
-              marginBottom: 8,
+              color: '#FFFFFF',
+              lineHeight: 1.08,
+              margin: '0 0 12px',
             }}
           >
-            {doctor.name}
+            Welcome to my consultation
           </h1>
-          <div style={{ fontSize: 16, color: 'rgba(255,255,255,0.80)' }}>
-            {doctor.hospital} · {doctor.location}, Hyderabad
+
+          <p
+            style={{
+              fontSize: 15,
+              lineHeight: 1.6,
+              color: 'rgba(255,255,255,0.86)',
+              margin: '0 0 18px',
+              maxWidth: 560,
+            }}
+          >
+            Unhurried care tailored around your health history and records — available for{' '}
+            {consultModeText} at {doctor.hospital}, {doctor.location}.
+          </p>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              flexWrap: 'wrap',
+              marginBottom: 22,
+              color: '#FFFFFF',
+              fontSize: 14,
+            }}
+          >
+            <span style={{ fontWeight: 600 }}>{doctor.name}</span>
+            <span style={{ opacity: 0.45 }}>·</span>
+            <span style={{ color: 'rgba(255,255,255,0.78)', fontSize: 13 }}>{doctor.qualifications}</span>
+            <span style={{ opacity: 0.45 }}>·</span>
+            <span style={{ color: 'rgba(255,255,255,0.86)', fontSize: 13 }}>₹{opMeta.consultationFee} OP fee</span>
           </div>
+
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            {onBookOP && (
+              <button
+                type="button"
+                className="ch-banner-btn"
+                style={{
+                  background: '#FFFFFF',
+                  color: '#0B2F3A',
+                  border: 'none',
+                  padding: '0 22px',
+                  fontSize: 14,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  borderRadius: 999,
+                  height: 42,
+                }}
+                onClick={() => onBookOP(doctor.id)}
+              >
+                Book OP consultation →
+              </button>
+            )}
+            <a
+              href={`tel:${doctor.phone}`}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                height: 42,
+                padding: '0 18px',
+                borderRadius: 999,
+                background: 'rgba(255,255,255,0.14)',
+                border: '1px solid rgba(255,255,255,0.28)',
+                color: '#FFFFFF',
+                fontSize: 13.5,
+                fontWeight: 600,
+                textDecoration: 'none',
+              }}
+            >
+              Call clinic
+            </a>
+            <a
+              href={`mailto:${doctor.email}`}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                height: 42,
+                padding: '0 18px',
+                borderRadius: 999,
+                background: 'rgba(255,255,255,0.14)',
+                border: '1px solid rgba(255,255,255,0.28)',
+                color: '#FFFFFF',
+                fontSize: 13.5,
+                fontWeight: 600,
+                textDecoration: 'none',
+              }}
+            >
+              Mail
+            </a>
+          </div>
+        </div>
+
+        {/* Right — Clean framed doctor portrait in natural vertical proportions */}
+        <div
+          style={{
+            position: 'relative',
+            zIndex: 1,
+            width: 176,
+            height: 218,
+            borderRadius: 16,
+            overflow: 'hidden',
+            flexShrink: 0,
+            background: 'rgba(255,255,255,0.08)',
+            border: '1px solid rgba(255,255,255,0.26)',
+            boxShadow: '0 14px 32px rgba(5,20,26,0.28)',
+          }}
+        >
+          {photoSrc && !imgFailed ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={photoSrc}
+              alt={doctor.name}
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                objectPosition: 'center 20%',
+                display: 'block',
+              }}
+              onError={() => setImgFailed(true)}
+            />
+          ) : (
+            <div
+              style={{
+                width: '100%',
+                height: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#FFFFFF',
+                fontFamily: "'Cormorant Garamond', 'Lora', Georgia, serif",
+                fontSize: 40,
+                fontWeight: 600,
+              }}
+            >
+              {doctor.name.replace(/^Dr\.\s+/i, '').slice(0, 2).toUpperCase()}
+            </div>
+          )}
         </div>
       </div>
 
       {/* ── TWO-COLUMN BODY ──────────────────────────────────────── */}
-      <PlanDiscountBanner rule={doctorDiscountRule} currentPlan={currentPlan} providerName={doctor.name} />
-
       <div style={{ display: 'grid', gridTemplateColumns: '380px 1fr', gap: 32, marginBottom: 48 }}>
 
         {/* LEFT — Contact card + Map */}
@@ -313,34 +440,6 @@ export default function DoctorProfilePage({ doctorId, currentPlan = CURRENT_PLAN
             >
               Open in Maps ↗
             </a>
-
-            {/* CTA buttons */}
-            <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
-              <button
-                className="ch-btn ch-btn-primary ch-btn-sm"
-                style={{ flex: 1 }}
-                onClick={() => window.open(`tel:${doctor.phone}`)}
-              >
-                📞 Call
-              </button>
-              <button
-                className="ch-btn ch-btn-secondary ch-btn-sm"
-                style={{ flex: 1 }}
-                onClick={() => window.open(`mailto:${doctor.email}`)}
-              >
-                ✉️ Email
-              </button>
-            </div>
-            {onBookOP && (
-              <button
-                type="button"
-                className="ch-btn ch-btn-primary ch-btn-sm"
-                style={{ width: '100%' }}
-                onClick={() => onBookOP(doctor.id)}
-              >
-                Book Offline / Online OP →
-              </button>
-            )}
           </div>
 
           {/* Map placeholder */}

@@ -406,6 +406,7 @@ export default function DashboardPage() {
           )}
           {activePage === 'Book OP'       && (
             <BookOPPage
+              currentPlan={CURRENT_PLAN}
               preselectedDoctorId={opDoctorId}
               searchQuery={sectionSearch}
               onClearSearch={() => setSectionSearch('')}
@@ -493,6 +494,10 @@ export default function DashboardPage() {
               onViewDoctor={viewDoctor}
               savedDoctorIds={savedDoctorIds}
               onToggleSavedDoctor={toggleSavedDoctor}
+              onBookOP={(docId) => {
+                setOpDoctorId(docId)
+                navigate('Book OP')
+              }}
               onBookOPAtHospital={(_, firstDoctorId) => {
                 if (firstDoctorId) setOpDoctorId(firstDoctorId)
                 navigate('Book OP')

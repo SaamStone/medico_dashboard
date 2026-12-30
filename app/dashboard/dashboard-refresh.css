@@ -989,3 +989,27 @@
   .chraka .ch-top-header-title { font-size: 20px !important; }
 }
 
+/* Hospital doctor split showcase layout */
+.ch-hospital-doc-split {
+  display: grid;
+  grid-template-columns: minmax(280px, 1.18fr) minmax(340px, 1fr);
+  gap: 24px;
+  align-items: stretch;
+}
+.ch-hospital-doc-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 960px) {
+  .ch-hospital-doc-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+}
+@media (max-width: 560px) {
+  .ch-hospital-doc-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
