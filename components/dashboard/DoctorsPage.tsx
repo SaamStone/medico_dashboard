@@ -197,7 +197,7 @@ function HospitalCard({
 export default function DoctorsPage({ currentPlan = CURRENT_PLAN, onViewDoctor, onViewHospital, slides, searchQuery = '', onClearSearch, savedDoctorIds, onToggleSavedDoctor }: DoctorsPageProps) {
   const { doctors, hospitals } = useDirectoryData()
   const discountRules = usePartnerDiscounts()
-  const [nearMeActive, setNearMeActive] = useState(true)
+  const [nearMeActive, setNearMeActive] = useState(false)
   const [selectedSpecialty, setSelectedSpecialty] = useState('All specialties')
   const [maxDistanceKm, setMaxDistanceKm] = useState<number>(Infinity)
   const [minDiscountPct, setMinDiscountPct] = useState<number | null>(null)
@@ -254,7 +254,8 @@ export default function DoctorsPage({ currentPlan = CURRENT_PLAN, onViewDoctor, 
       if (pct < minDiscountPct) return false
     }
     const dist = parseFloat(doc.distance)
-    if (!Number.isNaN(dist) && dist > maxDistanceKm) return false
+    const effectiveMaxKm = nearMeActive ? Math.min(maxDistanceKm, 5) : maxDistanceKm
+    if (!Number.isNaN(dist) && dist > effectiveMaxKm) return false
     if (!matchesTokens(`${doc.name} ${doc.qualifications} ${doc.specialty.join(' ')} ${doc.hospital} ${doc.location}`, searchQuery)) {
       return false
     }
@@ -265,7 +266,15 @@ export default function DoctorsPage({ currentPlan = CURRENT_PLAN, onViewDoctor, 
     return doc.specialty.includes(selectedSpecialty)
   }
 
-  const filteredDoctors = doctors.filter(matchesFilter)
+  const filteredDoctors = useMemo(() => {
+    const seen = new Set<string>()
+    return doctors.filter((doc) => {
+      if (seen.has(doc.id)) return false
+      if (!matchesFilter(doc)) return false
+      seen.add(doc.id)
+      return true
+    })
+  }, [doctors, discountRules, currentPlan, minDiscountPct, maxDistanceKm, nearMeActive, searchQuery, selectedSpecialty])
 
   // Prioritize doctors offering an active discount for the user's plan, then preserve distance order
   const sortDoctorsByPlanPriority = (list: DirectoryDoctor[], byDistance = false) =>
@@ -279,13 +288,16 @@ export default function DoctorsPage({ currentPlan = CURRENT_PLAN, onViewDoctor, 
   const nearYou = sortDoctorsByPlanPriority(filteredDoctors, nearMeActive)
 
   const filteredHospitals = useMemo(() => {
+    const seen = new Set<string>()
     const matched = hospitals.filter((h) => {
+      if (seen.has(h.id)) return false
       if (minDiscountPct !== null) {
         const pct = resolveDiscountForPlan(findRuleForTarget(discountRules, 'hospital', h.id, h.name), currentPlan)?.discountPercent ?? 0
         if (pct < minDiscountPct) return false
       }
       const dist = parseFloat(h.distance)
-      if (!Number.isNaN(dist) && dist > maxDistanceKm) return false
+      const effectiveMaxKm = nearMeActive ? Math.min(maxDistanceKm, 5) : maxDistanceKm
+      if (!Number.isNaN(dist) && dist > effectiveMaxKm) return false
       const docsInHosp = doctors.filter((d) => d.hospital.toLowerCase() === h.name.toLowerCase())
       if (selectedSpecialty !== 'All specialties') {
         const matchesSpec =
@@ -302,6 +314,7 @@ export default function DoctorsPage({ currentPlan = CURRENT_PLAN, onViewDoctor, 
           return false
         }
       }
+      seen.add(h.id)
       return true
     })
     return [...matched].sort((a, b) => {
@@ -310,7 +323,7 @@ export default function DoctorsPage({ currentPlan = CURRENT_PLAN, onViewDoctor, 
       if (dB !== dA) return dB - dA
       return parseFloat(a.distance) - parseFloat(b.distance)
     })
-  }, [hospitals, doctors, discountRules, currentPlan, maxDistanceKm, selectedSpecialty, minDiscountPct, searchQuery])
+  }, [hospitals, doctors, discountRules, currentPlan, maxDistanceKm, nearMeActive, selectedSpecialty, minDiscountPct, searchQuery])
 
   const childCare = sortDoctorsByPlanPriority(
     filteredDoctors.filter((d) => d.specialty.some((s) => s === 'Paediatrics' || s === 'Child care')),
@@ -374,6 +387,12 @@ export default function DoctorsPage({ currentPlan = CURRENT_PLAN, onViewDoctor, 
     minDiscountPct === null
       ? 'Discounts'
       : discountOptions.find(o => o.minPct === minDiscountPct)?.label ?? `${minDiscountPct}%+ off`
+  const isFilteredView =
+    nearMeActive ||
+    selectedSpecialty !== 'All specialties' ||
+    maxDistanceKm !== Infinity ||
+    minDiscountPct !== null ||
+    searchQuery.trim() !== ''
 
   return (
     <div className="ch-page">
@@ -464,8 +483,8 @@ export default function DoctorsPage({ currentPlan = CURRENT_PLAN, onViewDoctor, 
         </div>
       </div>
 
-      {/* Saved doctors (shown only when user has saved at least one doctor) */}
-      {savedDoctorIds.length > 0 && (
+      {/* Saved doctors (shown only in unfiltered browse mode when user has saved at least one doctor) */}
+      {!isFilteredView && savedDoctorIds.length > 0 && (
         <DoctorRow
           title="Saved doctors"
           subLabel="Your quick-access list"
@@ -485,9 +504,9 @@ export default function DoctorsPage({ currentPlan = CURRENT_PLAN, onViewDoctor, 
         </div>
       )}
 
-      {/* Doctor rows */}
+      {/* When any filter or search is active, show matching doctors in "Specialists" and matching hospitals in "Hospitals" */}
       <DoctorRow
-        title="Near you"
+        title={isFilteredView ? 'Specialists' : 'Near you'}
         doctors={nearYou}
         currentPlan={currentPlan}
         discountRules={discountRules}
@@ -524,7 +543,7 @@ export default function DoctorsPage({ currentPlan = CURRENT_PLAN, onViewDoctor, 
         </div>
       )}
 
-      {featuredOffer && (
+      {!isFilteredView && featuredOffer && (
         <div style={{ marginTop: 32 }}>
           <PlanDiscountBanner
             rule={featuredOffer.rule}
@@ -534,44 +553,48 @@ export default function DoctorsPage({ currentPlan = CURRENT_PLAN, onViewDoctor, 
         </div>
       )}
 
-      <DoctorRow
-        title="Child care (Paediatrics)"
-        subLabel="Paediatricians & child specialists"
-        doctors={childCare}
-        currentPlan={currentPlan}
-        discountRules={discountRules}
-        onViewDoctor={onViewDoctor}
-        savedDoctorIds={savedDoctorIds}
-        onToggleSavedDoctor={onToggleSavedDoctor}
-        startIndex={8}
-      />
+      {!isFilteredView && (
+        <>
+          <DoctorRow
+            title="Child care (Paediatrics)"
+            subLabel="Paediatricians & child specialists"
+            doctors={childCare}
+            currentPlan={currentPlan}
+            discountRules={discountRules}
+            onViewDoctor={onViewDoctor}
+            savedDoctorIds={savedDoctorIds}
+            onToggleSavedDoctor={onToggleSavedDoctor}
+            startIndex={8}
+          />
 
-      <DoctorRow
-        title="Suggested for your records"
-        subLabel="Based on your recent records. This is not a diagnosis."
-        doctors={suggested}
-        currentPlan={currentPlan}
-        discountRules={discountRules}
-        onViewDoctor={onViewDoctor}
-        savedDoctorIds={savedDoctorIds}
-        onToggleSavedDoctor={onToggleSavedDoctor}
-        startIndex={0}
-      />
+          <DoctorRow
+            title="Suggested for your records"
+            subLabel="Based on your recent records. This is not a diagnosis."
+            doctors={suggested}
+            currentPlan={currentPlan}
+            discountRules={discountRules}
+            onViewDoctor={onViewDoctor}
+            savedDoctorIds={savedDoctorIds}
+            onToggleSavedDoctor={onToggleSavedDoctor}
+            startIndex={0}
+          />
 
-      {/* Dynamic specialist rows — automatically creates a row for every specialty including newly registered ones */}
-      {specialistRows.map((row, idx) => (
-        <DoctorRow
-          key={row.specialty}
-          title={row.specialty}
-          doctors={row.doctors}
-          currentPlan={currentPlan}
-          discountRules={discountRules}
-          onViewDoctor={onViewDoctor}
-          savedDoctorIds={savedDoctorIds}
-          onToggleSavedDoctor={onToggleSavedDoctor}
-          startIndex={(idx + 1) % 8}
-        />
-      ))}
+          {/* Dynamic specialist rows — automatically creates a row for every specialty including newly registered ones */}
+          {specialistRows.map((row, idx) => (
+            <DoctorRow
+              key={row.specialty}
+              title={row.specialty}
+              doctors={row.doctors}
+              currentPlan={currentPlan}
+              discountRules={discountRules}
+              onViewDoctor={onViewDoctor}
+              savedDoctorIds={savedDoctorIds}
+              onToggleSavedDoctor={onToggleSavedDoctor}
+              startIndex={(idx + 1) % 8}
+            />
+          ))}
+        </>
+      )}
     </div>
   )
 }
