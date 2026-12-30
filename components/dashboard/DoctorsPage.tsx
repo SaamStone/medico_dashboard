@@ -1,15 +1,25 @@
 'use client'
 
 import { useState, useRef, useEffect, useMemo } from 'react'
-import type { BannerSlide } from './data'
+import type { BannerSlide, Plan } from './data'
+import { CURRENT_PLAN } from './data'
 import { useDirectoryData } from './directoryStore'
 import type { DirectoryDoctor, DirectoryHospital } from './directoryStore'
 import { useHospitalPhoto } from './hospitalPhotoStore'
+import {
+  usePartnerDiscounts,
+  findRuleForTarget,
+  resolveDiscountForPlan,
+  PLAN_DISPLAY_LABEL,
+} from './discountStore'
+import type { PartnerDiscountRule, ResolvedPlanDiscount } from './discountStore'
 import DoctorCard from './DoctorCard'
 import Banner from './Banner'
+import { PhotoDiscountLabel } from './PlanDiscountBanner'
 import { matchesTokens } from './searchIndex'
 
 interface DoctorsPageProps {
+  currentPlan?: Plan
   onViewDoctor: (doctorId: string) => void
   onViewHospital: (hospitalId: string) => void
   slides: BannerSlide[]
@@ -41,13 +51,15 @@ interface DoctorRowProps {
   title: string
   subLabel?: string
   doctors: DirectoryDoctor[]
+  currentPlan: Plan
+  discountRules: PartnerDiscountRule[]
   onViewDoctor: (id: string) => void
   savedDoctorIds: string[]
   onToggleSavedDoctor: (doctorId: string) => void
   startIndex?: number
 }
 
-function DoctorRow({ title, subLabel, doctors, onViewDoctor, savedDoctorIds, onToggleSavedDoctor, startIndex = 0 }: DoctorRowProps) {
+function DoctorRow({ title, subLabel, doctors, currentPlan, discountRules, onViewDoctor, savedDoctorIds, onToggleSavedDoctor, startIndex = 0 }: DoctorRowProps) {
   if (doctors.length === 0) return null
   return (
     <div className="ch-row-section">
@@ -58,16 +70,21 @@ function DoctorRow({ title, subLabel, doctors, onViewDoctor, savedDoctorIds, onT
         </div>
       </div>
       <div className="ch-row-scroll">
-        {doctors.map((doc, i) => (
-          <DoctorCard
-            key={doc.id}
-            doctor={doc}
-            index={startIndex + i}
-            onClick={() => onViewDoctor(doc.id)}
-            isSaved={savedDoctorIds.includes(doc.id)}
-            onToggleSaved={onToggleSavedDoctor}
-          />
-        ))}
+        {doctors.map((doc, i) => {
+          const rule = findRuleForTarget(discountRules, 'doctor', doc.id, doc.name)
+          const discount = resolveDiscountForPlan(rule, currentPlan)
+          return (
+            <DoctorCard
+              key={doc.id}
+              doctor={doc}
+              index={startIndex + i}
+              onClick={() => onViewDoctor(doc.id)}
+              isSaved={savedDoctorIds.includes(doc.id)}
+              onToggleSaved={onToggleSavedDoctor}
+              discount={discount}
+            />
+          )
+        })}
       </div>
     </div>
   )
@@ -84,10 +101,12 @@ const HOSPITAL_GRADIENTS = [
 function HospitalCard({
   hospital,
   index = 0,
+  discount,
   onSelect,
 }: {
   hospital: DirectoryHospital
   index?: number
+  discount?: ResolvedPlanDiscount | null
   onSelect: () => void
 }) {
   const gradient = HOSPITAL_GRADIENTS[index % HOSPITAL_GRADIENTS.length]
@@ -126,9 +145,10 @@ function HospitalCard({
         )}
         <div className="ch-doctor-photo-gradient" />
 
-        {/* Location + Hospital name over image */}
+        <PhotoDiscountLabel discount={discount} />
+
+        {/* Hospital name over image */}
         <div className="ch-doctor-name-over">
-          <div className="ch-doctor-quals-over">{hospital.location} · {hospital.distance}</div>
           <div
             className="ch-doctor-name-over-name"
             style={{ fontFamily: "'Cormorant Garamond', 'Lora', Georgia, serif" }}
@@ -174,12 +194,14 @@ function HospitalCard({
   )
 }
 
-export default function DoctorsPage({ onViewDoctor, onViewHospital, slides, searchQuery = '', onClearSearch, savedDoctorIds, onToggleSavedDoctor }: DoctorsPageProps) {
+export default function DoctorsPage({ currentPlan = CURRENT_PLAN, onViewDoctor, onViewHospital, slides, searchQuery = '', onClearSearch, savedDoctorIds, onToggleSavedDoctor }: DoctorsPageProps) {
   const { doctors, hospitals } = useDirectoryData()
+  const discountRules = usePartnerDiscounts()
   const [nearMeActive, setNearMeActive] = useState(true)
   const [selectedSpecialty, setSelectedSpecialty] = useState('All specialties')
   const [maxDistanceKm, setMaxDistanceKm] = useState<number>(Infinity)
-  const [openMenu, setOpenMenu] = useState<'specialty' | 'distance' | null>(null)
+  const [minDiscountPct, setMinDiscountPct] = useState<number | null>(null)
+  const [openMenu, setOpenMenu] = useState<'specialty' | 'distance' | 'discount' | null>(null)
   const filterBarRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -209,7 +231,28 @@ export default function DoctorsPage({ onViewDoctor, onViewHospital, slides, sear
     return ['All specialties', 'Paediatrics & Child care', ...ordered]
   }, [doctors])
 
+  const discountOptions = useMemo(() => {
+    const pcts = new Set<number>([5, 15, 20])
+    for (const rule of discountRules) {
+      if (!rule.enabled) continue
+      const resolved = resolveDiscountForPlan(rule, currentPlan)
+      if (resolved && resolved.discountPercent > 0) {
+        pcts.add(resolved.discountPercent)
+      }
+    }
+    const sorted = Array.from(pcts).sort((a, b) => a - b)
+    return [
+      { label: 'All discounts', minPct: null as number | null },
+      { label: 'Any discount', minPct: 1 as number | null },
+      ...sorted.map((pct) => ({ label: `${pct}%+ off`, minPct: pct as number | null })),
+    ]
+  }, [discountRules, currentPlan])
+
   const matchesFilter = (doc: DirectoryDoctor) => {
+    if (minDiscountPct !== null) {
+      const pct = resolveDiscountForPlan(findRuleForTarget(discountRules, 'doctor', doc.id, doc.name), currentPlan)?.discountPercent ?? 0
+      if (pct < minDiscountPct) return false
+    }
     const dist = parseFloat(doc.distance)
     if (!Number.isNaN(dist) && dist > maxDistanceKm) return false
     if (!matchesTokens(`${doc.name} ${doc.qualifications} ${doc.specialty.join(' ')} ${doc.hospital} ${doc.location}`, searchQuery)) {
@@ -224,12 +267,23 @@ export default function DoctorsPage({ onViewDoctor, onViewHospital, slides, sear
 
   const filteredDoctors = doctors.filter(matchesFilter)
 
-  const nearYou = [...filteredDoctors].sort((a, b) =>
-    nearMeActive ? parseFloat(a.distance) - parseFloat(b.distance) : 0
-  )
+  // Prioritize doctors offering an active discount for the user's plan, then preserve distance order
+  const sortDoctorsByPlanPriority = (list: DirectoryDoctor[], byDistance = false) =>
+    [...list].sort((a, b) => {
+      const dA = resolveDiscountForPlan(findRuleForTarget(discountRules, 'doctor', a.id, a.name), currentPlan)?.discountPercent ?? 0
+      const dB = resolveDiscountForPlan(findRuleForTarget(discountRules, 'doctor', b.id, b.name), currentPlan)?.discountPercent ?? 0
+      if (dB !== dA) return dB - dA
+      return byDistance ? parseFloat(a.distance) - parseFloat(b.distance) : 0
+    })
+
+  const nearYou = sortDoctorsByPlanPriority(filteredDoctors, nearMeActive)
 
   const filteredHospitals = useMemo(() => {
-    return hospitals.filter((h) => {
+    const matched = hospitals.filter((h) => {
+      if (minDiscountPct !== null) {
+        const pct = resolveDiscountForPlan(findRuleForTarget(discountRules, 'hospital', h.id, h.name), currentPlan)?.discountPercent ?? 0
+        if (pct < minDiscountPct) return false
+      }
       const dist = parseFloat(h.distance)
       if (!Number.isNaN(dist) && dist > maxDistanceKm) return false
       const docsInHosp = doctors.filter((d) => d.hospital.toLowerCase() === h.name.toLowerCase())
@@ -250,16 +304,23 @@ export default function DoctorsPage({ onViewDoctor, onViewHospital, slides, sear
       }
       return true
     })
-  }, [hospitals, doctors, maxDistanceKm, selectedSpecialty, searchQuery])
+    return [...matched].sort((a, b) => {
+      const dA = resolveDiscountForPlan(findRuleForTarget(discountRules, 'hospital', a.id, a.name), currentPlan)?.discountPercent ?? 0
+      const dB = resolveDiscountForPlan(findRuleForTarget(discountRules, 'hospital', b.id, b.name), currentPlan)?.discountPercent ?? 0
+      if (dB !== dA) return dB - dA
+      return parseFloat(a.distance) - parseFloat(b.distance)
+    })
+  }, [hospitals, doctors, discountRules, currentPlan, maxDistanceKm, selectedSpecialty, minDiscountPct, searchQuery])
 
-  const childCare = filteredDoctors.filter((d) =>
-    d.specialty.some((s) => s === 'Paediatrics' || s === 'Child care')
+  const childCare = sortDoctorsByPlanPriority(
+    filteredDoctors.filter((d) => d.specialty.some((s) => s === 'Paediatrics' || s === 'Child care')),
+    nearMeActive
   )
 
-  const suggested = [
+  const suggested = sortDoctorsByPlanPriority([
     ...filteredDoctors.filter((d) => d.specialty.some((s) => SUGGESTED_RECORD_SPECIALTIES.includes(s))),
     ...filteredDoctors.filter((d) => !d.specialty.some((s) => SUGGESTED_RECORD_SPECIALTIES.includes(s))),
-  ]
+  ])
 
   // Build specialist rows dynamically — any new specialty creates a dedicated row automatically
   const specialistRows = useMemo(() => {
@@ -280,11 +341,19 @@ export default function DoctorsPage({ onViewDoctor, onViewHospital, slides, sear
     ]
     return keys.map((spec) => ({
       specialty: spec,
-      doctors: map.get(spec) ?? [],
+      doctors: [...(map.get(spec) ?? [])].sort((a, b) => {
+        const dA = resolveDiscountForPlan(findRuleForTarget(discountRules, 'doctor', a.id, a.name), currentPlan)?.discountPercent ?? 0
+        const dB = resolveDiscountForPlan(findRuleForTarget(discountRules, 'doctor', b.id, b.name), currentPlan)?.discountPercent ?? 0
+        return dB - dA
+      }),
     }))
-  }, [filteredDoctors])
+  }, [filteredDoctors, discountRules, currentPlan])
 
   const activeDistLabel = DISTANCE_OPTIONS.find(o => o.maxKm === maxDistanceKm)?.label ?? 'Distance'
+  const activeDiscountLabel =
+    minDiscountPct === null
+      ? 'Discounts'
+      : discountOptions.find(o => o.minPct === minDiscountPct)?.label ?? `${minDiscountPct}%+ off`
 
   return (
     <div className="ch-page">
@@ -350,19 +419,29 @@ export default function DoctorsPage({ onViewDoctor, onViewHospital, slides, sear
           )}
         </div>
 
-        {(selectedSpecialty !== 'All specialties' || maxDistanceKm !== Infinity || searchQuery.trim() !== '') && (
+        {/* Discounts filter dropdown */}
+        <div style={{ position: 'relative' }}>
           <button
-            className="ch-btn ch-btn-ghost ch-btn-sm"
-            onClick={() => {
-              setSelectedSpecialty('All specialties')
-              setMaxDistanceKm(Infinity)
-              setOpenMenu(null)
-              onClearSearch?.()
-            }}
+            className={`ch-chip${minDiscountPct !== null ? ' active' : ''}`}
+            onClick={() => setOpenMenu(m => m === 'discount' ? null : 'discount')}
           >
-            Reset filters
+            {activeDiscountLabel} ▾
           </button>
-        )}
+          {openMenu === 'discount' && (
+            <div className="ch-dropdown" style={{ left: 0, right: 'auto', minWidth: 165, padding: 6 }}>
+              {discountOptions.map(opt => (
+                <button
+                  key={opt.label}
+                  className={`ch-dropdown-item${minDiscountPct === opt.minPct ? ' active' : ''}`}
+                  style={{ borderRadius: 8, padding: '8px 12px', fontSize: 13 }}
+                  onClick={() => { setMinDiscountPct(opt.minPct); setOpenMenu(null) }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Saved doctors (shown only when user has saved at least one doctor) */}
@@ -371,6 +450,8 @@ export default function DoctorsPage({ onViewDoctor, onViewHospital, slides, sear
           title="Saved doctors"
           subLabel="Your quick-access list"
           doctors={doctors.filter((doctor) => savedDoctorIds.includes(doctor.id))}
+          currentPlan={currentPlan}
+          discountRules={discountRules}
           onViewDoctor={onViewDoctor}
           savedDoctorIds={savedDoctorIds}
           onToggleSavedDoctor={onToggleSavedDoctor}
@@ -388,6 +469,8 @@ export default function DoctorsPage({ onViewDoctor, onViewHospital, slides, sear
       <DoctorRow
         title="Near you"
         doctors={nearYou}
+        currentPlan={currentPlan}
+        discountRules={discountRules}
         onViewDoctor={onViewDoctor}
         savedDoctorIds={savedDoctorIds}
         onToggleSavedDoctor={onToggleSavedDoctor}
@@ -400,18 +483,23 @@ export default function DoctorsPage({ onViewDoctor, onViewHospital, slides, sear
           <div className="ch-row-header">
             <div>
               <div className="ch-row-title">Hospitals</div>
-              <div className="ch-row-sub">Registered hospitals and the doctors practicing there</div>
+              <div className="ch-row-sub">Registered hospitals · {PLAN_DISPLAY_LABEL[currentPlan]} bill discounts prioritized first</div>
             </div>
           </div>
           <div className="ch-row-scroll">
-            {filteredHospitals.map((hosp, idx) => (
-              <HospitalCard
-                key={hosp.id}
-                hospital={hosp}
-                index={idx}
-                onSelect={() => onViewHospital(hosp.id)}
-              />
-            ))}
+            {filteredHospitals.map((hosp, idx) => {
+              const hospRule = findRuleForTarget(discountRules, 'hospital', hosp.id, hosp.name)
+              const hospDiscount = resolveDiscountForPlan(hospRule, currentPlan)
+              return (
+                <HospitalCard
+                  key={hosp.id}
+                  hospital={hosp}
+                  index={idx}
+                  discount={hospDiscount}
+                  onSelect={() => onViewHospital(hosp.id)}
+                />
+              )
+            })}
           </div>
         </div>
       )}
@@ -420,6 +508,8 @@ export default function DoctorsPage({ onViewDoctor, onViewHospital, slides, sear
         title="Child care (Paediatrics)"
         subLabel="Paediatricians & child specialists"
         doctors={childCare}
+        currentPlan={currentPlan}
+        discountRules={discountRules}
         onViewDoctor={onViewDoctor}
         savedDoctorIds={savedDoctorIds}
         onToggleSavedDoctor={onToggleSavedDoctor}
@@ -430,6 +520,8 @@ export default function DoctorsPage({ onViewDoctor, onViewHospital, slides, sear
         title="Suggested for your records"
         subLabel="Based on your recent records. This is not a diagnosis."
         doctors={suggested}
+        currentPlan={currentPlan}
+        discountRules={discountRules}
         onViewDoctor={onViewDoctor}
         savedDoctorIds={savedDoctorIds}
         onToggleSavedDoctor={onToggleSavedDoctor}
@@ -442,6 +534,8 @@ export default function DoctorsPage({ onViewDoctor, onViewHospital, slides, sear
           key={row.specialty}
           title={row.specialty}
           doctors={row.doctors}
+          currentPlan={currentPlan}
+          discountRules={discountRules}
           onViewDoctor={onViewDoctor}
           savedDoctorIds={savedDoctorIds}
           onToggleSavedDoctor={onToggleSavedDoctor}

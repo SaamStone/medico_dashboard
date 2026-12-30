@@ -394,6 +394,7 @@ export default function DashboardPage() {
           )}
           {activePage === 'Doctors'       && (
             <DoctorsPage
+              currentPlan={CURRENT_PLAN}
               onViewDoctor={viewDoctor}
               onViewHospital={viewHospital}
               savedDoctorIds={savedDoctorIds}
@@ -474,6 +475,7 @@ export default function DashboardPage() {
           {activePage === 'doctor-profile' && (
             <DoctorProfilePage
               doctorId={activeDoctorId}
+              currentPlan={CURRENT_PLAN}
               onBack={() => navigate('Doctors')}
               onSelectDoctor={viewDoctor}
               onViewRecord={viewRecord}
@@ -486,6 +488,7 @@ export default function DashboardPage() {
           {activePage === 'hospital-profile' && (
             <HospitalProfilePage
               hospitalId={activeHospitalId}
+              currentPlan={CURRENT_PLAN}
               onBack={() => navigate('Doctors')}
               onViewDoctor={viewDoctor}
               savedDoctorIds={savedDoctorIds}

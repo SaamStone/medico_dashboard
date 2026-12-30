@@ -40,6 +40,7 @@ import OverviewPage from '@/components/founder/OverviewPage'
 import PatientsPage from '@/components/founder/PatientsPage'
 import AdRunnersPage from '@/components/founder/AdRunnersPage'
 import type { AdRunnerTab } from '@/components/founder/AdRunnersPage'
+import DiscountsPage from '@/components/founder/DiscountsPage'
 import AuditLogPage from '@/components/founder/AuditLogPage'
 import SettingsPage from '@/components/founder/SettingsPage'
 
@@ -746,6 +747,15 @@ export default function FounderDashboardPage() {
                 appendAudit('Export', 'Exported payments ledger CSV', 'Payments CSV', 'Founder reporting')
                 showToast('Payments ledger CSV exported')
               }}
+            />
+          )}
+
+          {activePage === 'Discounts' && (
+            <DiscountsPage
+              onAudit={(action, target, reason) =>
+                appendAudit('Settings change', action, target, reason)
+              }
+              onToast={(msg) => showToast(msg)}
             />
           )}
 

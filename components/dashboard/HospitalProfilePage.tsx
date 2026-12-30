@@ -1,12 +1,17 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
+import type { Plan } from './data'
+import { CURRENT_PLAN } from './data'
 import { useDirectoryData } from './directoryStore'
 import { useHospitalPhoto } from './hospitalPhotoStore'
+import { usePartnerDiscounts, findRuleForTarget, resolveDiscountForPlan } from './discountStore'
+import PlanDiscountBanner from './PlanDiscountBanner'
 import DoctorCard from './DoctorCard'
 
 interface HospitalProfilePageProps {
   hospitalId: string | null
+  currentPlan?: Plan
   onBack: () => void
   onViewDoctor: (doctorId: string) => void
   savedDoctorIds: string[]
@@ -24,6 +29,7 @@ const HOSPITAL_HERO_GRADIENTS = [
 
 export default function HospitalProfilePage({
   hospitalId,
+  currentPlan = CURRENT_PLAN,
   onBack,
   onViewDoctor,
   savedDoctorIds,
@@ -31,6 +37,7 @@ export default function HospitalProfilePage({
   onBookOPAtHospital,
 }: HospitalProfilePageProps) {
   const { hospitals, doctors } = useDirectoryData()
+  const discountRules = usePartnerDiscounts()
   const [selectedSpecialty, setSelectedSpecialty] = useState<string>('All')
   const [imgFailed, setImgFailed] = useState(false)
 
@@ -64,6 +71,7 @@ export default function HospitalProfilePage({
 
   if (!hospitalId || !hospital) return null
 
+  const hospitalDiscountRule = findRuleForTarget(discountRules, 'hospital', hospital.id, hospital.name)
   const heroGradient = HOSPITAL_HERO_GRADIENTS[(hospIndex >= 0 ? hospIndex : 0) % HOSPITAL_HERO_GRADIENTS.length]
 
   return (
@@ -213,6 +221,9 @@ export default function HospitalProfilePage({
         </div>
       </div>
 
+      {/* ── HOSPITAL DISCOUNT (PLAN-PRIORITIZED) ──────────────────── */}
+      <PlanDiscountBanner rule={hospitalDiscountRule} currentPlan={currentPlan} providerName={hospital.name} />
+
       {/* ── DOCTORS AT THIS HOSPITAL ──────────────────────────────── */}
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
@@ -255,16 +266,21 @@ export default function HospitalProfilePage({
           </div>
         ) : (
           <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-            {visibleDoctors.map((doc, idx) => (
-              <DoctorCard
-                key={doc.id}
-                doctor={doc}
-                index={idx}
-                onClick={() => onViewDoctor(doc.id)}
-                isSaved={savedDoctorIds.includes(doc.id)}
-                onToggleSaved={onToggleSavedDoctor}
-              />
-            ))}
+            {visibleDoctors.map((doc, idx) => {
+              const docRule = findRuleForTarget(discountRules, 'doctor', doc.id, doc.name)
+              const docDiscount = resolveDiscountForPlan(docRule, currentPlan)
+              return (
+                <DoctorCard
+                  key={doc.id}
+                  doctor={doc}
+                  index={idx}
+                  onClick={() => onViewDoctor(doc.id)}
+                  isSaved={savedDoctorIds.includes(doc.id)}
+                  onToggleSaved={onToggleSavedDoctor}
+                  discount={docDiscount}
+                />
+              )
+            })}
           </div>
         )}
       </div>

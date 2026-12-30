@@ -1,4 +1,4 @@
-export type FounderNavPage = 'Overview' | 'Patients' | 'Ad runners' | 'Audit log' | 'Settings'
+export type FounderNavPage = 'Overview' | 'Patients' | 'Ad runners' | 'Discounts' | 'Audit log' | 'Settings'
 
 export type PatientPlan = 'Basic' | 'Care' | 'Family Care'
 export type PatientStatus = 'Active' | 'Inactive' | 'Suspended'

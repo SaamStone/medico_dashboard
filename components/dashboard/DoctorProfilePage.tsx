@@ -1,12 +1,17 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import type { Plan } from './data'
+import { CURRENT_PLAN } from './data'
 import { useDirectoryData } from './directoryStore'
 import type { DirectoryDoctor } from './directoryStore'
 import { useDoctorPhoto } from './doctorPhotoStore'
+import { usePartnerDiscounts, findRuleForTarget } from './discountStore'
+import PlanDiscountBanner from './PlanDiscountBanner'
 
 interface DoctorProfilePageProps {
   doctorId: string | null
+  currentPlan?: Plan
   onBack: () => void
   onSelectDoctor?: (doctorId: string) => void
   onViewRecord?: (recordId: string) => void
@@ -135,8 +140,9 @@ function HospitalDoctorCompactRow({
   )
 }
 
-export default function DoctorProfilePage({ doctorId, onBack, onSelectDoctor, onViewRecord, onBookOP }: DoctorProfilePageProps) {
+export default function DoctorProfilePage({ doctorId, currentPlan = CURRENT_PLAN, onBack, onSelectDoctor, onViewRecord, onBookOP }: DoctorProfilePageProps) {
   const { doctors } = useDirectoryData()
+  const discountRules = usePartnerDiscounts()
   const foundIdx = doctors.findIndex((d) => d.id === doctorId)
   const doctorIndex = foundIdx >= 0 ? foundIdx : 0
   const doctor = foundIdx >= 0 ? doctors[foundIdx] : undefined
@@ -154,6 +160,7 @@ export default function DoctorProfilePage({ doctorId, onBack, onSelectDoctor, on
   const hospitalDoctors = doctors.filter(
     (d) => d.hospital.trim().toLowerCase() === doctor.hospital.trim().toLowerCase()
   )
+  const doctorDiscountRule = findRuleForTarget(discountRules, 'doctor', doctor.id, doctor.name)
 
   return (
     <div className="ch-page" style={{ paddingTop: 32 }}>
@@ -237,6 +244,8 @@ export default function DoctorProfilePage({ doctorId, onBack, onSelectDoctor, on
       </div>
 
       {/* ── TWO-COLUMN BODY ──────────────────────────────────────── */}
+      <PlanDiscountBanner rule={doctorDiscountRule} currentPlan={currentPlan} providerName={doctor.name} />
+
       <div style={{ display: 'grid', gridTemplateColumns: '380px 1fr', gap: 32, marginBottom: 48 }}>
 
         {/* LEFT — Contact card + Map */}

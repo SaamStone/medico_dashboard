@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react'
 import type { DirectoryDoctor } from './directoryStore'
 import { useDoctorPhoto } from './doctorPhotoStore'
+import type { ResolvedPlanDiscount } from './discountStore'
+import { PhotoDiscountLabel } from './PlanDiscountBanner'
 
 type Doctor = DirectoryDoctor
 
@@ -24,9 +26,10 @@ interface DoctorCardProps {
   index?: number
   isSaved?: boolean
   onToggleSaved?: (doctorId: string) => void
+  discount?: ResolvedPlanDiscount | null
 }
 
-export default function DoctorCard({ doctor, onClick, index = 0, isSaved = false, onToggleSaved }: DoctorCardProps) {
+export default function DoctorCard({ doctor, onClick, index = 0, isSaved = false, onToggleSaved, discount }: DoctorCardProps) {
   const gradient = PHOTO_GRADIENTS[index % PHOTO_GRADIENTS.length]
   const { photoSrc } = useDoctorPhoto(doctor.id, doctor.photo)
   const [imgFailed, setImgFailed] = useState(false)
@@ -59,6 +62,8 @@ export default function DoctorCard({ doctor, onClick, index = 0, isSaved = false
         )}
         {/* Dark gradient overlay from bottom */}
         <div className="ch-doctor-photo-gradient" />
+
+        <PhotoDiscountLabel discount={discount} />
 
         {onToggleSaved && (
           <button
