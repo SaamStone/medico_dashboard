@@ -1057,6 +1057,7 @@
   font-weight: 700; line-height: 1.12; letter-spacing: -.045em; color: #fff;
 }
 .ch-ai-intro h1 em { color: #53d2bf; font-style: italic; text-shadow: 0 0 14px rgba(83,210,191,.42), 0 0 30px rgba(83,210,191,.20); }
+.ch-ai-intro p, .ch-ai-privacy-note { font-family: var(--ch-font); font-style: normal; font-weight: 400; letter-spacing: normal; }
 .ch-ai-intro p { margin-top: 10px; color: #dcebe7; font-size: clamp(13px, 1.08vw, 16px); line-height: 1.45; }
 .ch-bolt-composer {
   width: min(100%, 640px); text-align: left; padding: 14px;
