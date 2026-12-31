@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import BoltStyleChat from '@/components/ui/bolt-style-chat'
 import { PAST_AI_QUESTIONS, FAMILY_MEMBERS, OWNER } from '@/components/dashboard/data'
 import type { RecordWorkspaceItem } from '@/components/dashboard/RecordWorkspace'
 
@@ -141,9 +142,10 @@ export default function AIPage({ plan, onNavigate, externalSearchAction, records
   }
 
   return (
-    <div className="ch-page ch-ai-page" style={{ paddingBottom: view === 'answer' ? 144 : 48 }}>
+    <div className={`ch-page ch-ai-page${view === 'answer' ? ' ch-ai-page-answer' : ''}`}>
       {/* Top right: Past questions */}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 24 }}>
+      <div className="ch-ai-toolbar">
+        <span className="ch-ai-model-label"><span aria-hidden="true">✳</span> Chraka MedGemma</span>
         <button className="ch-btn ch-btn-ghost" onClick={() => setShowPastPanel(true)} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           Past questions
@@ -153,8 +155,10 @@ export default function AIPage({ plan, onNavigate, externalSearchAction, records
       {/* ── EMPTY STATE ── */}
       {view === 'empty' && (
         <div className="ch-ai-empty">
-          <div style={{ fontFamily: "'Cormorant Garamond','Lora',Georgia,serif", fontWeight: 600, fontSize: 32, color: 'var(--navy)' }}>Chraka AI</div>
-          <div style={{ fontFamily: "'Cormorant Garamond','Lora',Georgia,serif", fontWeight: 400, fontSize: 20, color: 'var(--text-sec)' }}>Ask about your medical records</div>
+          <div className="ch-ai-intro">
+            <h1>What will you <em>ask</em> today?</h1>
+            <p>Understand your prescriptions, lab reports, and visits from selected records.</p>
+          </div>
 
           {/* Selected record chips */}
           {selectedRecords.length > 0 && (
@@ -172,23 +176,14 @@ export default function AIPage({ plan, onNavigate, externalSearchAction, records
             </div>
           )}
 
-          <div className="ch-ai-search-wrap">
-            <button className="ch-ai-select-records-btn" onClick={() => setShowSelectPanel(true)}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14,2 14,8 20,8"/></svg>
-              Select records{selectedRecords.length > 0 && <span className="ch-ai-record-count">{selectedRecords.length}</span>}
-            </button>
-            <input
-              className="ch-ai-input"
-              placeholder="Ask a question about your records"
-              value={inputValue}
-              onChange={e => { setInputValue(e.target.value); setSubmitError('') }}
-              onKeyDown={e => e.key === 'Enter' && handleSend()}
-              aria-label="Ask about your selected health records"
-            />
-            <button className="ch-ai-send-btn" onClick={() => handleSend()} disabled={!inputValue.trim()} aria-label="Send question">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-            </button>
-          </div>
+          <BoltStyleChat
+            value={inputValue}
+            onChange={(value) => { setInputValue(value); setSubmitError('') }}
+            onSend={() => handleSend()}
+            onSelectRecords={() => setShowSelectPanel(true)}
+            selectedCount={selectedRecords.length}
+            disabled={isLoading}
+          />
 
           {submitError && <p className="ch-ai-error" role="alert">{submitError}</p>}
 
@@ -197,7 +192,7 @@ export default function AIPage({ plan, onNavigate, externalSearchAction, records
               <button key={chip} className="ch-chip" onClick={() => { setInputValue(chip); setSubmitError('') }}>{chip}</button>
             ))}
           </div>
-          <p style={{ marginTop: 14, color: 'var(--text-sec)', fontSize: 11, textAlign: 'center' }}>Only selected record text and your question are sent to the configured MedGemma service.</p>
+          <p className="ch-ai-privacy-note">Only selected record text and your question are sent to the configured MedGemma service.</p>
         </div>
       )}
 

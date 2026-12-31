@@ -342,15 +342,17 @@ export default function DashboardPage() {
       />
 
       <div className="ch-main-wrap">
-        <TopHeader
-          activePage={activePage}
-          searchQuery={sectionSearch}
-          onSearchChange={setSectionSearch}
-          onSelectSearchItem={handleSelectSearchItem}
-          onNavigate={navigate}
-        />
+        {activePage !== 'AI' && (
+          <TopHeader
+            activePage={activePage}
+            searchQuery={sectionSearch}
+            onSearchChange={setSectionSearch}
+            onSelectSearchItem={handleSelectSearchItem}
+            onNavigate={navigate}
+          />
+        )}
 
-        <div className="ch-content-area">
+        <div className={`ch-content-area${activePage === 'AI' ? ' ch-content-area-ai' : ''}`}>
           {activePage === 'Records'  && (
             <RecordsPage
               onViewRecord={viewRecord}

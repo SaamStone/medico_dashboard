@@ -1013,3 +1013,94 @@
   }
 }
 
+
+
+/* AI workspace */
+.ch-content-area-ai { background: #103b3b; }
+.ch-ai-page.ch-page {
+  width: 100%; max-width: none; min-height: 100dvh; margin: 0;
+  padding: clamp(18px, 3vw, 40px) clamp(18px, 4vw, 56px) 48px;
+  color: #f4faf8; background: #103b3b;
+  isolation: isolate;
+}
+.ch-ai-page::before {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(180deg, rgba(8,42,44,.43), rgba(8,46,45,.43) 45%, rgba(6,35,33,.38)),
+    url('/assets/chraka-misty-evergreen-valley.png') center center / cover no-repeat;
+  filter: none; opacity: 1; transform: none; animation: none; pointer-events: none;
+}
+.ch-ai-page::after { content: none; }
+.ch-ai-toolbar {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px;
+}
+.ch-ai-model-label, .ch-ai-toolbar .ch-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border: 1px solid rgba(226,250,245,.22); border-radius: 999px;
+  background: rgba(14,54,53,.48); color: #effaf6; font-size: 13px; font-weight: 500;
+  padding: 9px 15px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+.ch-ai-model-label { grid-column: 2; }
+.ch-ai-model-label span, .ch-bolt-model span { color: #76d6c7; }
+.ch-ai-toolbar .ch-btn { grid-column: 3; justify-self: end; }
+.ch-ai-toolbar .ch-btn:hover { background: rgba(28,83,78,.75); }
+.ch-ai-page .ch-ai-empty {
+  min-height: calc(100dvh - 150px); padding: 32px 0 64px; gap: 18px;
+  justify-content: center;
+}
+.ch-ai-page .ch-ai-intro {
+  color: #f4faf8 !important; font-family: var(--ch-font) !important;
+  font-size: inherit !important; letter-spacing: normal; line-height: inherit;
+  max-width: 720px;
+}
+.ch-ai-intro h1 {
+  font-family: var(--ch-font); font-size: clamp(32px, 4.3vw, 58px);
+  font-weight: 700; line-height: 1.12; letter-spacing: -.045em; color: #fff;
+}
+.ch-ai-intro h1 em { color: #53d2bf; font-style: italic; }
+.ch-ai-intro p { margin-top: 10px; color: #dcebe7; font-size: clamp(15px, 1.4vw, 19px); line-height: 1.5; }
+.ch-bolt-composer {
+  width: min(100%, 680px); text-align: left; padding: 16px;
+  border: 1px solid rgba(220,250,241,.28); border-radius: 19px;
+  background: rgba(13,47,46,.56); box-shadow: 0 14px 40px rgba(5,30,28,.18);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+}
+.ch-bolt-composer:focus-within { border-color: rgba(130,225,205,.65); }
+.ch-bolt-composer textarea {
+  display: block; width: 100%; min-height: 66px; max-height: 180px; resize: none;
+  border: 0; outline: none; background: transparent; color: #fff;
+  font: inherit; font-size: 15px; line-height: 1.5; padding: 2px 3px;
+}
+.ch-bolt-composer textarea::placeholder { color: #bfd3cd; opacity: 1; }
+.ch-bolt-actions, .ch-bolt-tools { display: flex; align-items: center; gap: 9px; }
+.ch-bolt-actions { justify-content: space-between; flex-wrap: wrap; margin-top: 10px; }
+.ch-bolt-composer button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer; font: inherit; }
+.ch-bolt-add {
+  width: 34px; height: 34px; border: 0; border-radius: 50%;
+  background: rgba(218,247,237,.16); color: #f2faf7;
+}
+.ch-bolt-model, .ch-bolt-records { color: #d7e8e2; font-size: 13px; }
+.ch-bolt-model span { margin-right: 4px; }
+.ch-bolt-records { border: 0; background: transparent; padding: 7px; }
+.ch-bolt-add:hover, .ch-bolt-records:hover { background: rgba(218,247,237,.14); }
+.ch-bolt-records:hover { border-radius: 999px; }
+.ch-bolt-send {
+  border: 0; border-radius: 999px; background: #f5faf7; color: #143d38;
+  padding: 9px 15px; font-size: 13px !important; font-weight: 650 !important;
+}
+.ch-bolt-send:disabled { opacity: .65; cursor: not-allowed; }
+.ch-bolt-send:not(:disabled):hover { background: #bce9d9; }
+.ch-ai-page .ch-ai-prompt-chips .ch-chip {
+  color: #eaf7f1; background: rgba(15,56,51,.47); border-color: rgba(220,250,237,.25);
+}
+.ch-ai-page .ch-ai-prompt-chips .ch-chip:hover { background: rgba(35,91,77,.7); }
+.ch-ai-privacy-note { color: #c6d9d2; font-size: 11px; text-align: center; max-width: 560px; }
+.ch-ai-page .ch-ai-error { color: #ffe2d9; }
+.ch-ai-page .ch-ai-selected-records { color: #163b35; }
+.ch-ai-page-answer .ch-ai-answer-view { margin-top: 32px; }
+@media (max-width: 700px) {
+  .ch-ai-page.ch-page { padding: 18px 16px 90px; min-height: 100dvh; }
+  .ch-ai-toolbar { display: flex; justify-content: space-between; flex-wrap: wrap; }
+  .ch-ai-page .ch-ai-empty { min-height: 65vh; padding: 26px 0; }
+  .ch-bolt-composer { padding: 13px; }
+  .ch-bolt-tools { gap: 5px; }
+}
